@@ -5,6 +5,7 @@ import {
   AdsConsentInfo,
   AdsConsentDebugGeography,
 } from "react-native-google-mobile-ads";
+import { isTestMode } from "../../config/admob";
 
 export interface ConsentResult {
   canRequestAds: boolean;
@@ -60,9 +61,9 @@ class ConsentService {
     this.isGathering = true;
 
     try {
-      // In dev mode, we can optionally provide debug settings if needed
+      // In test/preview mode, disable debug geography so test ads are not blocked
       const consentInfo = await AdsConsent.gatherConsent({
-        debugGeography: __DEV__
+        debugGeography: isTestMode
           ? AdsConsentDebugGeography.DISABLED
           : undefined,
       });

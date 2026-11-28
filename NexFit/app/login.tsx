@@ -213,6 +213,27 @@ export default function LoginScreen() {
               <Text style={styles.registerLink}>Create Account</Text>
             </Pressable>
           </View>
+
+          {(__DEV__ || process.env.EXPO_PUBLIC_APP_ENV === "preview") && (
+            <View style={styles.previewTestContainer}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.previewTestButton,
+                  pressed && styles.buttonPressed,
+                ]}
+                onPress={() => router.push("/admob-test" as any)}
+                accessibilityRole="button"
+                accessibilityLabel="Open AdMob Test Mode"
+              >
+                <Text style={styles.previewTestButtonText}>
+                  🛠️ EAS PREVIEW: OPEN ADMOB TEST SCREEN →
+                </Text>
+              </Pressable>
+              <Text style={styles.previewTestHint}>
+                Offline AdMob verification • No backend login required
+              </Text>
+            </View>
+          )}
         </View>
 
         <View style={styles.footer}>
@@ -383,5 +404,31 @@ const styles = StyleSheet.create({
     fontSize: 10,
     letterSpacing: 1,
     marginTop: 12,
+  },
+  previewTestContainer: {
+    marginTop: 18,
+    alignItems: "center",
+    gap: 6,
+  },
+  previewTestButton: {
+    backgroundColor: "#1D2813",
+    borderColor: LIME,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    width: "100%",
+    alignItems: "center",
+  },
+  previewTestButtonText: {
+    color: LIME,
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 1,
+  },
+  previewTestHint: {
+    color: MUTED,
+    fontSize: 11,
+    textAlign: "center",
   },
 });

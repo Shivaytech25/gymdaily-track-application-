@@ -13,11 +13,17 @@ interface BannerAdProps {
   style?: any;
   /** Sizing format (defaults to ANCHORED_ADAPTIVE_BANNER) */
   size?: BannerAdSize;
+  /** Optional callback when ad successfully loads */
+  onAdLoaded?: () => void;
+  /** Optional callback when ad fails to load */
+  onAdFailedToLoad?: (error: Error) => void;
 }
 
 export const BannerAd: React.FC<BannerAdProps> = ({
   style,
   size = BannerAdSize.ANCHORED_ADAPTIVE_BANNER,
+  onAdLoaded,
+  onAdFailedToLoad,
 }) => {
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
   const [hasError, setHasError] = useState<boolean>(false);
@@ -71,6 +77,7 @@ export const BannerAd: React.FC<BannerAdProps> = ({
           onAdLoaded={() => {
             setIsLoaded(true);
             setHasError(false);
+            onAdLoaded?.();
           }}
           onAdFailedToLoad={(error) => {
             // On no-fill or network failure, hide gracefully without throwing
@@ -80,6 +87,7 @@ export const BannerAd: React.FC<BannerAdProps> = ({
             );
             setHasError(true);
             setIsLoaded(false);
+            onAdFailedToLoad?.(error);
           }}
         />
       </View>

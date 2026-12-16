@@ -9,18 +9,21 @@
       "distribution": "internal"
     },
     "preview": {
+      "node": "22.13.0",
       "distribution": "internal",
       "android": {
         "buildType": "apk"
       }
     },
     "production": {
+      "node": "22.13.0",
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"
       }
     },
     "production-apk": {
+      "node": "22.13.0",
       "distribution": "internal",
       "android": {
         "buildType": "apk"

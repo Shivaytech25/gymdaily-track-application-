@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from "./apiConfig";
+import { ApiError, notifyUnauthorized } from "./apiHttp";
 
 interface DeleteAccountResponse {
   success?: boolean;
@@ -23,17 +24,26 @@ export async function deleteAccount(
     body: JSON.stringify({ password }),
   });
 
+  if (response.status === 401) {
+    notifyUnauthorized();
+  }
+
   const result = (await response
     .json()
     .catch(() => null)) as DeleteAccountResponse | null;
 
   if (!result || typeof result !== "object") {
-    throw new Error("Server returned an invalid response. Please try again.");
+    throw new ApiError(
+      "Server returned an invalid response. Please try again.",
+      response.status,
+    );
   }
 
   if (!response.ok || result.success === false) {
-    throw new Error(
+    throw new ApiError(
       result.message || "Unable to delete your account right now.",
+      response.status,
+      result,
     );
   }
 

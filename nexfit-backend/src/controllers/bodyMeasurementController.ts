@@ -31,6 +31,8 @@ const measurementFields = [
   "waistCm",
   "chestCm",
   "hipsCm",
+  "armsCm",
+  "thighsCm",
 ] as const;
 
 // POST /api/body-measurements

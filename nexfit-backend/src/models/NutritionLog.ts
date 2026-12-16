@@ -2,6 +2,7 @@
 import mongoose, { Document, Model, Schema } from "mongoose";
 
 export interface IFoodItem {
+  _id?: mongoose.Types.ObjectId;
   name: string;
   quantity: number;
   unit: string;
@@ -13,6 +14,7 @@ export interface IFoodItem {
 }
 
 export interface IMeal {
+  _id?: mongoose.Types.ObjectId;
   name: string;
   time?: string;
   foods: IFoodItem[];

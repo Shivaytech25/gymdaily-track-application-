@@ -1,5 +1,5 @@
 
-import { getApiBaseUrl } from "./apiConfig";
+import { ApiError, authorizedFetch } from "./apiHttp";
 
 export interface WorkoutHistorySession {
   _id: string;
@@ -57,19 +57,15 @@ async function request<T>(
   endpoint: string,
   token: string
 ): Promise<T> {
-  const response = await fetch(`${getApiBaseUrl()}${endpoint}`, {
-    method: "GET",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-  });
+  const response = await authorizedFetch(endpoint, token, { method: "GET" });
 
-  const result = await response.json();
+  const result = await response.json().catch(() => ({}));
 
   if (!response.ok || result.success === false) {
-    throw new Error(
-      result.message || "Failed to fetch workout history"
+    throw new ApiError(
+      result.message || "Failed to fetch workout history",
+      response.status,
+      result,
     );
   }
 

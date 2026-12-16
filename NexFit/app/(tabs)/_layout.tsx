@@ -1,11 +1,34 @@
 import { Redirect, Tabs } from "expo-router";
-import { Dumbbell, Flame, Home, TrendingUp, User } from "lucide-react-native";
+import {
+  Dumbbell,
+  Flame,
+  History,
+  Home,
+  TrendingUp,
+  User,
+} from "lucide-react-native";
+import { ActivityIndicator, View } from "react-native";
 
 import { COLORS } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 
 export default function TabLayout() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isInitializing } = useAuth();
+
+  if (isInitializing) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: COLORS.background,
+          justifyContent: "center",
+          alignItems: "center",
+        }}
+      >
+        <ActivityIndicator size="large" color={COLORS.primary} />
+      </View>
+    );
+  }
 
   if (!isAuthenticated) {
     return <Redirect href="/login" />;
@@ -57,6 +80,17 @@ export default function TabLayout() {
           title: "Nutrition",
           tabBarLabel: "Nutrition",
           tabBarIcon: ({ color, size }) => <Flame size={size} color={color} />,
+        }}
+      />
+
+      <Tabs.Screen
+        name="history"
+        options={{
+          title: "History",
+          tabBarLabel: "History",
+          tabBarIcon: ({ color, size }) => (
+            <History size={size} color={color} />
+          ),
         }}
       />
 

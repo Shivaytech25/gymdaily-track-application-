@@ -6,9 +6,10 @@ import {
   EyeOff,
   Lock,
   Mail,
+  Phone,
   User,
 } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -32,10 +33,17 @@ const MUTED = COLORS.textSecondary;
 const WHITE = COLORS.secondary;
 
 export default function RegisterScreen() {
-  const { signIn } = useAuth();
+  const { signIn, isAuthenticated, isInitializing } = useAuth();
+
+  useEffect(() => {
+    if (!isInitializing && isAuthenticated) {
+      router.replace("/(tabs)");
+    }
+  }, [isInitializing, isAuthenticated]);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -47,15 +55,25 @@ export default function RegisterScreen() {
 
     const normalizedName = name.trim();
     const normalizedEmail = email.trim().toLowerCase();
+    const normalizedPhone = phone.trim().replace(/[\s\-()]/g, "");
 
     if (!normalizedName || !normalizedEmail || !password || !confirmPassword) {
-      setError("Please fill in all fields.");
+      setError("Please fill in all required fields.");
       return;
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       setError("Please enter a valid email address.");
       return;
+    }
+
+    if (normalizedPhone) {
+      const indianRegex = /^(?:\+91|91|0)?[6-9]\d{9}$/;
+      const internationalRegex = /^\+?[1-9]\d{6,14}$/;
+      if (!indianRegex.test(normalizedPhone) && !internationalRegex.test(normalizedPhone)) {
+        setError("Please enter a valid phone number (10-digit Indian number or international format with +).");
+        return;
+      }
     }
 
     if (password.length < 8) {
@@ -79,6 +97,7 @@ export default function RegisterScreen() {
         body: JSON.stringify({
           name: normalizedName,
           email: normalizedEmail,
+          ...(normalizedPhone ? { phoneNumber: normalizedPhone } : {}),
           password,
         }),
       });
@@ -100,7 +119,7 @@ export default function RegisterScreen() {
       const user = data.user;
 
       if (accessToken && user) {
-        signIn(accessToken, user);
+        await signIn(accessToken, user);
         router.replace("/(tabs)");
         return;
       }
@@ -192,6 +211,24 @@ export default function RegisterScreen() {
               autoCorrect={false}
               autoComplete="email"
               textContentType="emailAddress"
+              editable={!loading}
+              returnKeyType="next"
+            />
+          </View>
+
+          <Text style={styles.label}>PHONE NUMBER (OPTIONAL)</Text>
+
+          <View style={styles.inputContainer}>
+            <Phone size={19} color={MUTED} />
+            <TextInput
+              style={styles.input}
+              placeholder="+91 9876543210"
+              placeholderTextColor={COLORS.textMuted}
+              value={phone}
+              onChangeText={setPhone}
+              keyboardType="phone-pad"
+              autoComplete="tel"
+              textContentType="telephoneNumber"
               editable={!loading}
               returnKeyType="next"
             />

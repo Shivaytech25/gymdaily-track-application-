@@ -9,6 +9,8 @@ export interface IBodyMeasurement extends Document {
   waistCm?: number;
   chestCm?: number;
   hipsCm?: number;
+  armsCm?: number;
+  thighsCm?: number;
   notes?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -28,6 +30,8 @@ const BodyMeasurementSchema = new Schema<IBodyMeasurement>(
     waistCm: { type: Number, min: 0, max: 500 },
     chestCm: { type: Number, min: 0, max: 500 },
     hipsCm: { type: Number, min: 0, max: 500 },
+    armsCm: { type: Number, min: 0, max: 500 },
+    thighsCm: { type: Number, min: 0, max: 500 },
     notes: { type: String, trim: true },
   },
   { timestamps: true }

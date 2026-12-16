@@ -1,5 +1,4 @@
-
-import { getApiBaseUrl } from "./apiConfig";
+import { ApiError, authorizedFetch } from "./apiHttp";
 
 export interface WorkoutSet {
   _id?: string;
@@ -12,8 +11,9 @@ export interface WorkoutSet {
 
 export interface WorkoutExercise {
   _id?: string;
+  exerciseId?: string;
   exerciseName: string;
-  machineName: string;
+  machineName?: string;
   equipmentType?: string;
   sets: WorkoutSet[];
   notes?: string;
@@ -23,6 +23,7 @@ export interface WorkoutSession {
   _id: string;
   workoutDate: string;
   title: string;
+  status?: "in_progress" | "completed" | "cancelled";
   exercises: WorkoutExercise[];
   durationMinutes: number;
   caloriesBurned?: number;
@@ -34,7 +35,32 @@ export interface WorkoutSession {
 export interface SaveWorkoutSessionInput {
   workoutDate: string;
   title?: string;
+  status?: "in_progress" | "completed" | "cancelled";
   exercises: WorkoutExercise[];
+  durationMinutes?: number;
+  caloriesBurned?: number;
+  notes?: string;
+}
+
+export interface CompleteExerciseInput {
+  workoutDate?: string;
+  sessionId?: string;
+  exerciseId?: string;
+  exerciseName: string;
+  category?: string;
+  machineName?: string;
+  equipmentType?: string;
+  sets?: WorkoutSet[];
+  reps?: number;
+  weight?: number;
+  durationSeconds?: number;
+  caloriesBurned?: number;
+  notes?: string;
+}
+
+export interface CompleteSessionInput {
+  sessionId?: string;
+  workoutDate?: string;
   durationMinutes?: number;
   caloriesBurned?: number;
   notes?: string;
@@ -43,22 +69,16 @@ export interface SaveWorkoutSessionInput {
 async function request<T>(
   endpoint: string,
   token: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
 ): Promise<T> {
-  const response = await fetch(`${getApiBaseUrl()}${endpoint}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-      ...options.headers,
-    },
-  });
-
+  const response = await authorizedFetch(endpoint, token, options);
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(
-      data.message || `Request failed with status ${response.status}`
+    throw new ApiError(
+      data.message || `Request failed with status ${response.status}`,
+      response.status,
+      data,
     );
   }
 
@@ -67,7 +87,7 @@ async function request<T>(
 
 export async function createWorkoutSession(
   token: string,
-  input: SaveWorkoutSessionInput
+  input: SaveWorkoutSessionInput,
 ): Promise<WorkoutSession> {
   const result = await request<{
     success: boolean;
@@ -83,7 +103,7 @@ export async function createWorkoutSession(
 export async function fetchWorkoutSessions(
   token: string,
   year?: number,
-  month?: number
+  month?: number,
 ): Promise<WorkoutSession[]> {
   const query =
     year !== undefined && month !== undefined
@@ -100,7 +120,7 @@ export async function fetchWorkoutSessions(
 
 export async function fetchWorkoutSessionsByDate(
   token: string,
-  date: string
+  date: string,
 ): Promise<WorkoutSession[]> {
   const result = await request<{
     success: boolean;
@@ -113,7 +133,7 @@ export async function fetchWorkoutSessionsByDate(
 export async function updateWorkoutSession(
   token: string,
   id: string,
-  updates: Partial<SaveWorkoutSessionInput>
+  updates: Partial<SaveWorkoutSessionInput>,
 ): Promise<WorkoutSession> {
   const result = await request<{
     success: boolean;
@@ -126,13 +146,72 @@ export async function updateWorkoutSession(
   return result.session;
 }
 
+export async function startWorkoutSession(
+  token: string,
+  input: { workoutDate?: string; title?: string } = {},
+): Promise<{ session: WorkoutSession; alreadyCompleted?: boolean }> {
+  const result = await request<{
+    success: boolean;
+    alreadyCompleted?: boolean;
+    session: WorkoutSession;
+  }>("/workout-sessions/start", token, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return {
+    session: result.session,
+    alreadyCompleted: result.alreadyCompleted,
+  };
+}
+
+export async function completeExercise(
+  token: string,
+  input: CompleteExerciseInput,
+): Promise<{
+  session: WorkoutSession;
+  exercise: WorkoutExercise;
+  completed?: boolean;
+  message?: string;
+}> {
+  const result = await request<{
+    success: boolean;
+    completed?: boolean;
+    message?: string;
+    session: WorkoutSession;
+    exercise: WorkoutExercise;
+  }>("/workout-sessions/complete-exercise", token, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return {
+    session: result.session,
+    exercise: result.exercise,
+    completed: result.completed,
+    message: result.message,
+  };
+}
+
+export async function completeSession(
+  token: string,
+  input: CompleteSessionInput,
+): Promise<WorkoutSession> {
+  const result = await request<{
+    success: boolean;
+    session: WorkoutSession;
+  }>("/workout-sessions/complete-session", token, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return result.session;
+}
+
 export async function deleteWorkoutSession(
   token: string,
-  id: string
+  id: string,
 ): Promise<void> {
   await request<{ success: boolean }>(
     `/workout-sessions/${encodeURIComponent(id)}`,
     token,
-    { method: "DELETE" }
+    { method: "DELETE" },
   );
 }

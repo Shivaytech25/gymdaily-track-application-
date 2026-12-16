@@ -11,6 +11,9 @@
     "preview": {
       "node": "22.13.0",
       "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_ALLOW_LOCAL_FALLBACK": "true"
+      },
       "android": {
         "buildType": "apk"
       }

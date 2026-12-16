@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -11,8 +12,9 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
 import { FeatureIcon } from "../../components/FeatureIcon";
-import { COLORS, SPACING, RADIUS, TYPOGRAPHY } from "../../constants/theme";
+import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import {
   createBodyMeasurement,
@@ -21,10 +23,17 @@ import {
   type BodyMeasurement,
   type CreateBodyMeasurementInput,
 } from "../../services/bodyMeasurementApi";
+import { updateUserProfile } from "../../services/userApi";
 import {
   fetchWorkoutHistory,
   type WorkoutHistorySession,
 } from "../../services/workoutHistoryApi";
+import {
+  displayWeightToKg,
+  getSavedWeightUnit,
+  kgToDisplayWeight,
+  WeightUnit,
+} from "../../utils/weightUtils";
 
 const measurements = [
   { label: "Chest", placeholder: "e.g. 98" },
@@ -73,12 +82,13 @@ function extractHistoryItems(
 }
 
 export default function ProgressScreen() {
-  const { user, accessToken } = useAuth();
+  const { user, accessToken, updateUser } = useAuth();
 
   const [weight, setWeight] = useState("");
   const [goalWeight, setGoalWeight] = useState("");
   const [savedWeight, setSavedWeight] = useState("");
   const [savedGoal, setSavedGoal] = useState("");
+  const [weightUnit, setWeightUnit] = useState<WeightUnit>("kg");
   const [values, setValues] = useState<Record<string, string>>({});
   const [latestMeasurement, setLatestMeasurement] =
     useState<BodyMeasurement | null>(null);
@@ -88,6 +98,7 @@ export default function ProgressScreen() {
   const [error, setError] = useState("");
 
   const userTargetWeight = user?.targetWeightKg;
+  const userCurrentWeight = user?.currentWeightKg;
 
   const loadProgress = useCallback(async () => {
     if (!accessToken) {
@@ -100,33 +111,46 @@ export default function ProgressScreen() {
     setError("");
 
     try {
-      const [latest, historyResult] = await Promise.all([
+      const [unit, latest, historyResult] = await Promise.all([
+        getSavedWeightUnit(),
         fetchLatestBodyMeasurement(accessToken),
         fetchWorkoutHistory(accessToken),
       ]);
 
+      setWeightUnit(unit);
       setLatestMeasurement(latest);
 
       const meta = parseProgressNotes(latest?.notes);
+      const currentValueKg = latest?.weightKg ?? userCurrentWeight ?? null;
       const current =
-        latest?.weightKg != null ? String(latest.weightKg) : "";
-      const goalValue = meta.goalWeight ?? userTargetWeight ?? null;
-      const goal = goalValue != null ? String(goalValue) : "";
+        currentValueKg != null
+          ? String(kgToDisplayWeight(currentValueKg, unit))
+          : "";
+      const goalValueKg = userTargetWeight ?? meta.goalWeight ?? null;
+      const goal =
+        goalValueKg != null ? String(kgToDisplayWeight(goalValueKg, unit)) : "";
 
       setWeight(current);
       setGoalWeight(goal);
       setSavedWeight(current);
       setSavedGoal(goal);
 
+      const armsValue = latest?.armsCm ?? meta.armsCm;
+      const thighsValue = latest?.thighsCm ?? meta.thighsCm;
+
       setValues({
         Chest: latest?.chestCm != null ? String(latest.chestCm) : "",
         Waist: latest?.waistCm != null ? String(latest.waistCm) : "",
-        Arms: meta.armsCm != null ? String(meta.armsCm) : "",
-        Thighs: meta.thighsCm != null ? String(meta.thighsCm) : "",
+        Arms: armsValue != null ? String(armsValue) : "",
+        Thighs: thighsValue != null ? String(thighsValue) : "",
       });
 
       const history = extractHistoryItems(historyResult);
       const dates = history
+        .filter((item) => {
+          const rec = item as { status?: string; completed?: boolean };
+          return rec.status !== "cancelled" && rec.completed !== false;
+        })
         .map((item) => {
           const rawDate =
             item.workoutDate ?? item.completedAt ?? item.date ?? item.createdAt;
@@ -147,11 +171,13 @@ export default function ProgressScreen() {
     } finally {
       setLoading(false);
     }
-  }, [accessToken, userTargetWeight]);
+  }, [accessToken, userCurrentWeight, userTargetWeight]);
 
-  useEffect(() => {
-    void Promise.resolve().then(() => loadProgress());
-  }, [loadProgress]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadProgress();
+    }, [loadProgress]),
+  );
 
   async function saveProgress() {
     if (!accessToken) {
@@ -159,18 +185,35 @@ export default function ProgressScreen() {
       return;
     }
 
-    const current = Number(weight);
-    const goal = Number(goalWeight);
+    const enteredCurrent = Number(weight);
+    const enteredGoal = Number(goalWeight);
+    const currentKg = Number.isFinite(enteredCurrent)
+      ? displayWeightToKg(enteredCurrent, weightUnit)
+      : NaN;
+    const goalKg =
+      goalWeight.trim() && Number.isFinite(enteredGoal)
+        ? displayWeightToKg(enteredGoal, weightUnit)
+        : NaN;
 
-    if (!weight.trim() || !Number.isFinite(current) || current <= 0 || current > 500) {
+    if (
+      !weight.trim() ||
+      !Number.isFinite(currentKg) ||
+      currentKg <= 0 ||
+      currentKg > 500
+    ) {
       Alert.alert(
         "Invalid weight",
-        "Enter a valid current weight between 0 and 500 kg.",
+        weightUnit === "lb"
+          ? "Enter a valid current weight between 0 and 1102 lb."
+          : "Enter a valid current weight between 0 and 500 kg.",
       );
       return;
     }
 
-    if (goalWeight.trim() && (!Number.isFinite(goal) || goal <= 0 || goal > 500)) {
+    if (
+      goalWeight.trim() &&
+      (!Number.isFinite(goalKg) || goalKg <= 0 || goalKg > 500)
+    ) {
       Alert.alert("Invalid target", "Enter a valid target weight.");
       return;
     }
@@ -196,20 +239,24 @@ export default function ProgressScreen() {
     }
 
     const notesMetadata: ProgressNotesMetadata = {
-      ...(goalWeight.trim() ? { goalWeight: goal } : {}),
-      ...(parsedValues.Arms !== undefined ? { armsCm: parsedValues.Arms } : {}),
-      ...(parsedValues.Thighs !== undefined
-        ? { thighsCm: parsedValues.Thighs }
+      ...(goalWeight.trim() && Number.isFinite(goalKg)
+        ? { goalWeight: goalKg }
         : {}),
     };
 
     const payload: CreateBodyMeasurementInput = {
-      weightKg: current,
+      weightKg: currentKg,
       ...(parsedValues.Chest !== undefined
         ? { chestCm: parsedValues.Chest }
         : {}),
       ...(parsedValues.Waist !== undefined
         ? { waistCm: parsedValues.Waist }
+        : {}),
+      ...(parsedValues.Arms !== undefined
+        ? { armsCm: parsedValues.Arms }
+        : {}),
+      ...(parsedValues.Thighs !== undefined
+        ? { thighsCm: parsedValues.Thighs }
         : {}),
       ...(Object.keys(notesMetadata).length > 0
         ? { notes: JSON.stringify(notesMetadata) }
@@ -244,8 +291,30 @@ export default function ProgressScreen() {
         setLatestMeasurement(savedRecord);
       }
 
-      setSavedWeight(String(current));
-      setSavedGoal(goalWeight.trim() ? String(goal) : "");
+      // Synchronize weight & targetWeightKg with User profile
+      try {
+        const profileUpdates: {
+          currentWeightKg: number;
+          targetWeightKg?: number;
+        } = { currentWeightKg: currentKg };
+        if (goalWeight.trim() && Number.isFinite(goalKg) && goalKg > 0) {
+          profileUpdates.targetWeightKg = goalKg;
+        }
+        const updatedProfile = await updateUserProfile(
+          accessToken,
+          profileUpdates,
+        );
+        await updateUser(updatedProfile);
+      } catch {
+        // Secondary profile sync failure does not fail the measurement save
+      }
+
+      setSavedWeight(String(kgToDisplayWeight(currentKg, weightUnit)));
+      setSavedGoal(
+        goalWeight.trim() && Number.isFinite(goalKg)
+          ? String(kgToDisplayWeight(goalKg, weightUnit))
+          : "",
+      );
 
       Alert.alert("Success", "Your progress has been saved.");
     } catch (err) {
@@ -309,7 +378,7 @@ export default function ProgressScreen() {
               <Text style={styles.cardLabel}>CURRENT BODY WEIGHT</Text>
               <View style={styles.weightRow}>
                 <Text style={styles.weightValue}>{savedWeight || "—"}</Text>
-                <Text style={styles.weightUnit}>kg</Text>
+                <Text style={styles.weightUnit}>{weightUnit}</Text>
               </View>
             </View>
             <FeatureIcon name="weight" size={24} containerSize={42} />
@@ -319,13 +388,13 @@ export default function ProgressScreen() {
 
           <Text style={styles.cardLabel}>TARGET WEIGHT</Text>
           <Text style={styles.goalValue}>
-            {savedGoal ? `${savedGoal} kg` : "Not set"}
+            {savedGoal ? `${savedGoal} ${weightUnit}` : "Not set"}
           </Text>
         </View>
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Weight & goals</Text>
-          <Text style={styles.sectionMeta}>KG</Text>
+          <Text style={styles.sectionMeta}>{weightUnit.toUpperCase()}</Text>
         </View>
 
         <View style={styles.formCard}>
@@ -339,7 +408,7 @@ export default function ProgressScreen() {
               keyboardType="decimal-pad"
               style={styles.input}
             />
-            <Text style={styles.inputUnit}>kg</Text>
+            <Text style={styles.inputUnit}>{weightUnit}</Text>
           </View>
 
           <Text style={styles.inputLabel}>Target weight</Text>
@@ -352,7 +421,7 @@ export default function ProgressScreen() {
               keyboardType="decimal-pad"
               style={styles.input}
             />
-            <Text style={styles.inputUnit}>kg</Text>
+            <Text style={styles.inputUnit}>{weightUnit}</Text>
           </View>
 
           <TouchableOpacity

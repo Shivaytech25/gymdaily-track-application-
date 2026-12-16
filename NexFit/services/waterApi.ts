@@ -1,5 +1,4 @@
-
-import { getApiBaseUrl } from "./apiConfig";
+import { ApiError, authorizedFetch } from "./apiHttp";
 
 export interface WaterEntry {
   _id: string;
@@ -29,21 +28,17 @@ interface WaterApiResponse {
 async function request<T>(
   endpoint: string,
   token: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
 ): Promise<T> {
-  const response = await fetch(`${getApiBaseUrl()}${endpoint}`, {
-    ...options,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
-  });
-
+  const response = await authorizedFetch(endpoint, token, options);
   const result = await response.json().catch(() => ({}));
 
   if (!response.ok || result.success === false) {
-    throw new Error(result.message || "Water API request failed");
+    throw new ApiError(
+      result.message || "Water API request failed",
+      response.status,
+      result,
+    );
   }
 
   return result as T;
@@ -56,11 +51,11 @@ function getLogFromResponse(result: WaterApiResponse): WaterLog | null {
 /** Fetch water intake for a date (YYYY-MM-DD). */
 export async function fetchWaterLog(
   token: string,
-  date: string
+  date: string,
 ): Promise<WaterLog | null> {
   const result = await request<WaterApiResponse>(
     `/water?date=${encodeURIComponent(date)}`,
-    token
+    token,
   );
 
   return getLogFromResponse(result);
@@ -71,7 +66,7 @@ export async function addWaterEntry(
   token: string,
   date: string,
   amountMl: number,
-  note?: string
+  note?: string,
 ): Promise<WaterLog | null> {
   const result = await request<WaterApiResponse>(
     `/water/entries?date=${encodeURIComponent(date)}`,
@@ -79,7 +74,7 @@ export async function addWaterEntry(
     {
       method: "POST",
       body: JSON.stringify({ amountMl, ...(note ? { note } : {}) }),
-    }
+    },
   );
 
   return getLogFromResponse(result);
@@ -89,7 +84,7 @@ export async function addWaterEntry(
 export async function updateWaterTarget(
   token: string,
   date: string,
-  dailyTargetMl: number
+  dailyTargetMl: number,
 ): Promise<WaterLog | null> {
   const result = await request<WaterApiResponse>(
     `/water/target?date=${encodeURIComponent(date)}`,
@@ -97,7 +92,7 @@ export async function updateWaterTarget(
     {
       method: "PATCH",
       body: JSON.stringify({ dailyTargetMl }),
-    }
+    },
   );
 
   return getLogFromResponse(result);
@@ -107,12 +102,12 @@ export async function updateWaterTarget(
 export async function deleteWaterEntry(
   token: string,
   date: string,
-  entryId: string
+  entryId: string,
 ): Promise<WaterLog | null> {
   const result = await request<WaterApiResponse>(
     `/water/entries/${encodeURIComponent(entryId)}?date=${encodeURIComponent(date)}`,
     token,
-    { method: "DELETE" }
+    { method: "DELETE" },
   );
 
   return getLogFromResponse(result);

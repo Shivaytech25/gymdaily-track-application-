@@ -1,4 +1,20 @@
-import { useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { router, useFocusEffect, type Href } from "expo-router";
+import {
+  AlertCircle,
+  Calendar,
+  Eye,
+  EyeOff,
+  HelpCircle,
+  Info,
+  Lock,
+  LogOut,
+  Phone,
+  Target,
+  Trash2,
+  Utensils,
+} from "lucide-react-native";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -14,26 +30,93 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { router, type Href } from "expo-router";
-import {
-  AlertCircle,
-  Calendar,
-  Eye,
-  EyeOff,
-  HelpCircle,
-  Info,
-  Lock,
-  LogOut,
-  Target,
-  Trash2,
-  Utensils,
-} from "lucide-react-native";
 
 import { FeatureIcon } from "../../components/FeatureIcon";
 import { NexFitLogo } from "../../components/NexFitLogo";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import { deleteAccount } from "../../services/authApi";
+import {
+  fetchUserProfile,
+  updateUserProfile,
+  type UpdateUserProfileInput,
+} from "../../services/userApi";
+import {
+  displayWeightToKg,
+  kgToDisplayWeight,
+  WEIGHT_UNITS_STORAGE_KEY,
+  type WeightUnit,
+} from "../../utils/weightUtils";
+
+const FITNESS_GOALS = [
+  {
+    value: "fat_loss",
+    label: "Fat Loss",
+    desc: "Burn fat and improve conditioning",
+  },
+  {
+    value: "muscle_gain",
+    label: "Build Muscle",
+    desc: "Hypertrophy and lean muscle growth",
+  },
+  {
+    value: "strength",
+    label: "Build Strength",
+    desc: "Increase power and heavy lifting",
+  },
+  {
+    value: "general_fitness",
+    label: "General Fitness",
+    desc: "Overall health and mobility",
+  },
+  {
+    value: "endurance",
+    label: "Endurance",
+    desc: "Stamina and cardiovascular fitness",
+  },
+];
+
+const EXPERIENCE_LEVELS = [
+  {
+    value: "beginner",
+    label: "Beginner",
+    desc: "New to training or returning",
+  },
+  {
+    value: "intermediate",
+    label: "Intermediate",
+    desc: "Consistent training for 1-2 years",
+  },
+  {
+    value: "advanced",
+    label: "Advanced",
+    desc: "Experienced lifter with 2+ years",
+  },
+];
+
+const DIET_PREFERENCES = [
+  {
+    value: "vegetarian",
+    label: "Vegetarian",
+    desc: "Plant-based with dairy",
+  },
+  {
+    value: "non_vegetarian",
+    label: "Non-Vegetarian",
+    desc: "Includes meat, poultry, fish",
+  },
+  { value: "vegan", label: "Vegan", desc: "Exclusively plant-based" },
+  {
+    value: "eggetarian",
+    label: "Eggetarian",
+    desc: "Vegetarian plus eggs",
+  },
+  {
+    value: "other",
+    label: "Other",
+    desc: "Flexible or custom dietary choices",
+  },
+];
 
 type SettingRowProps = {
   title: string;
@@ -73,27 +156,234 @@ function SettingRow({
 }
 
 export default function ProfileScreen() {
-  const { user, accessToken, signOut } = useAuth();
+  const { user, accessToken, signOut, updateUser } = useAuth();
 
   const [notifications, setNotifications] = useState(true);
   const [reminders, setReminders] = useState(true);
-  const [units, setUnits] = useState<"kg" | "lb">("kg");
+  const [units, setUnits] = useState<WeightUnit>("kg");
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
   const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
-  const showComingSoon = (feature: string) => {
-    Alert.alert(
-      feature,
-      "This feature will be connected to your NexFit account in a future update.",
-    );
+  const [activeModal, setActiveModal] = useState<
+    "details" | "goal" | "level" | "schedule" | "diet" | null
+  >(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const [formName, setFormName] = useState("");
+  const [formPhone, setFormPhone] = useState("");
+  const [formHeight, setFormHeight] = useState("");
+  const [formWeight, setFormWeight] = useState("");
+  const [formTargetWeight, setFormTargetWeight] = useState("");
+
+  useEffect(() => {
+    async function loadLocalPrefs() {
+      try {
+        const [savedNotifs, savedReminders, savedUnits] = await Promise.all([
+          AsyncStorage.getItem("@nexfit_notifications"),
+          AsyncStorage.getItem("@nexfit_reminders"),
+          AsyncStorage.getItem(WEIGHT_UNITS_STORAGE_KEY),
+        ]);
+        if (savedNotifs !== null) setNotifications(savedNotifs === "true");
+        if (savedReminders !== null) setReminders(savedReminders === "true");
+        if (savedUnits === "kg" || savedUnits === "lb") setUnits(savedUnits);
+      } catch (e) {
+        console.warn("Could not load local preferences:", e);
+      }
+    }
+    void loadLocalPrefs();
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!accessToken) return;
+      let active = true;
+      fetchUserProfile(accessToken)
+        .then((profile) => {
+          if (active && profile) {
+            void updateUser(profile);
+          }
+        })
+        .catch(() => {
+          // Non-fatal sync
+        });
+      return () => {
+        active = false;
+      };
+    }, [accessToken, updateUser]),
+  );
+
+  const handleToggleNotifications = async (val: boolean) => {
+    setNotifications(val);
+    try {
+      await AsyncStorage.setItem("@nexfit_notifications", String(val));
+    } catch {
+      // Ignore storage error
+    }
   };
 
-  // Sign out and redirect to login
-  const handleSignOut = () => {
-    signOut();
+  const handleToggleReminders = async (val: boolean) => {
+    setReminders(val);
+    try {
+      await AsyncStorage.setItem("@nexfit_reminders", String(val));
+    } catch {
+      // Ignore storage error
+    }
+  };
+
+  const handleSelectUnits = async (val: WeightUnit) => {
+    setUnits(val);
+    try {
+      await AsyncStorage.setItem(WEIGHT_UNITS_STORAGE_KEY, val);
+    } catch {
+      // Ignore storage error
+    }
+  };
+
+  const openDetailsModal = () => {
+    setFormName(user?.name || "");
+    setFormPhone(user?.phoneNumber || "");
+    setFormHeight(user?.heightCm != null ? String(user.heightCm) : "");
+    setFormWeight(
+      user?.currentWeightKg != null
+        ? String(kgToDisplayWeight(user.currentWeightKg, units))
+        : "",
+    );
+    setFormTargetWeight(
+      user?.targetWeightKg != null
+        ? String(kgToDisplayWeight(user.targetWeightKg, units))
+        : "",
+    );
+    setActiveModal("details");
+  };
+
+  const handleSaveDetails = async () => {
+    if (!formName.trim() || formName.trim().length < 2) {
+      Alert.alert(
+        "Invalid Name",
+        "Please enter a valid name (at least 2 characters).",
+      );
+      return;
+    }
+
+    const updates: UpdateUserProfileInput = {
+      name: formName.trim(),
+    };
+
+    if (formPhone.trim()) {
+      const cleaned = formPhone.trim().replace(/[\s\-()]/g, "");
+      const indianRegex = /^(?:\+91|91|0)?[6-9]\d{9}$/;
+      const internationalRegex = /^\+?[1-9]\d{6,14}$/;
+      if (!indianRegex.test(cleaned) && !internationalRegex.test(cleaned)) {
+        Alert.alert(
+          "Invalid Phone",
+          "Please enter a valid phone number (10-digit Indian number or international format).",
+        );
+        return;
+      }
+      updates.phoneNumber = cleaned;
+    } else {
+      updates.phoneNumber = "";
+    }
+
+    if (formHeight.trim()) {
+      const h = Number(formHeight);
+      if (!Number.isFinite(h) || h < 50 || h > 300) {
+        Alert.alert("Invalid Height", "Height must be between 50 and 300 cm.");
+        return;
+      }
+      updates.heightCm = h;
+    } else {
+      updates.heightCm = null;
+    }
+
+    if (formWeight.trim()) {
+      const parsedW = Number(formWeight);
+      const weightKg = Number.isFinite(parsedW)
+        ? displayWeightToKg(parsedW, units)
+        : NaN;
+      if (!Number.isFinite(weightKg) || weightKg < 20 || weightKg > 500) {
+        Alert.alert(
+          "Invalid Weight",
+          units === "lb"
+            ? "Current weight must be between 44 and 1102 lb."
+            : "Current weight must be between 20 and 500 kg.",
+        );
+        return;
+      }
+      updates.currentWeightKg = weightKg;
+    } else {
+      updates.currentWeightKg = null;
+    }
+
+    if (formTargetWeight.trim()) {
+      const parsedTw = Number(formTargetWeight);
+      const targetKg = Number.isFinite(parsedTw)
+        ? displayWeightToKg(parsedTw, units)
+        : NaN;
+      if (!Number.isFinite(targetKg) || targetKg < 20 || targetKg > 500) {
+        Alert.alert(
+          "Invalid Target Weight",
+          units === "lb"
+            ? "Target weight must be between 44 and 1102 lb."
+            : "Target weight must be between 20 and 500 kg.",
+        );
+        return;
+      }
+      updates.targetWeightKg = targetKg;
+    } else {
+      updates.targetWeightKg = null;
+    }
+
+    if (!accessToken) {
+      Alert.alert("Session Required", "Please log in to save your profile.");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const updated = await updateUserProfile(accessToken, updates);
+      await updateUser(updated);
+      setActiveModal(null);
+      Alert.alert("Profile Updated", "Your personal details have been saved.");
+    } catch (err) {
+      Alert.alert(
+        "Save Failed",
+        err instanceof Error ? err.message : "Could not update profile.",
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleSaveSetting = async (
+    field: keyof UpdateUserProfileInput,
+    value: string | number,
+  ) => {
+    if (!accessToken) {
+      Alert.alert("Session Required", "Please log in to save your profile.");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const updated = await updateUserProfile(accessToken, { [field]: value });
+      await updateUser(updated);
+      setActiveModal(null);
+    } catch (err) {
+      Alert.alert(
+        "Save Failed",
+        err instanceof Error ? err.message : "Could not update setting.",
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOut();
     router.replace("/login");
   };
 
@@ -130,7 +420,7 @@ export default function ProfileScreen() {
 
       setDeletePassword("");
       setDeleteModalVisible(false);
-      signOut();
+      await signOut();
       router.replace("/login");
       Alert.alert("Account deleted", message);
     } catch (err) {
@@ -148,6 +438,46 @@ export default function ProfileScreen() {
   const displayEmail = user?.email || "Complete your profile to get started";
   const avatarInitial = displayName.trim().charAt(0).toUpperCase() || "N";
 
+  const completionItems = [
+    Boolean(user?.name),
+    Boolean(user?.fitnessGoal),
+    Boolean(user?.experienceLevel),
+    Boolean(user?.workoutDaysPerWeek),
+    Boolean(user?.dietPreference),
+    Boolean(user?.heightCm),
+    Boolean(user?.currentWeightKg),
+    Boolean(user?.targetWeightKg),
+  ];
+  const filledCount = completionItems.filter(Boolean).length;
+  const completionPercentage = Math.round(
+    (filledCount / completionItems.length) * 100,
+  );
+
+  const formatGoalSubtitle = () => {
+    const found = FITNESS_GOALS.find((g) => g.value === user?.fitnessGoal);
+    return found ? found.label : "Strength, muscle gain, fat loss";
+  };
+
+  const formatLevelSubtitle = () => {
+    const found = EXPERIENCE_LEVELS.find(
+      (l) => l.value === user?.experienceLevel,
+    );
+    return found ? found.label : "Set your experience level";
+  };
+
+  const formatScheduleSubtitle = () => {
+    return user?.workoutDaysPerWeek
+      ? `${user.workoutDaysPerWeek} training days per week`
+      : "Choose your training days";
+  };
+
+  const formatDietSubtitle = () => {
+    const found = DIET_PREFERENCES.find(
+      (d) => d.value === user?.dietPreference,
+    );
+    return found ? found.label : "Vegetarian, non-vegetarian, other";
+  };
+
   return (
     <ScrollView
       style={styles.screen}
@@ -160,10 +490,7 @@ export default function ProfileScreen() {
           <Text style={styles.heading}>Profile</Text>
         </View>
 
-        <TouchableOpacity
-          style={styles.editButton}
-          onPress={() => showComingSoon("Edit profile")}
-        >
+        <TouchableOpacity style={styles.editButton} onPress={openDetailsModal}>
           <Text style={styles.editButtonText}>EDIT</Text>
         </TouchableOpacity>
       </View>
@@ -176,6 +503,12 @@ export default function ProfileScreen() {
         <View style={styles.profileInfo}>
           <Text style={styles.name}>{displayName}</Text>
           <Text style={styles.email}>{displayEmail}</Text>
+          {user?.phoneNumber ? (
+            <View style={styles.phoneRow}>
+              <Phone size={12} color={COLORS.primary} />
+              <Text style={styles.phoneText}>{user.phoneNumber}</Text>
+            </View>
+          ) : null}
 
           <View style={styles.memberBadge}>
             <View style={styles.onlineDot} />
@@ -187,23 +520,32 @@ export default function ProfileScreen() {
       <View style={styles.completionCard}>
         <View style={styles.completionHeader}>
           <Text style={styles.sectionTitle}>Profile completion</Text>
-          <Text style={styles.completionPercent}>25%</Text>
+          <Text style={styles.completionPercent}>{completionPercentage}%</Text>
         </View>
 
         <View style={styles.progressTrack}>
-          <View style={styles.progressFill} />
+          <View
+            style={[
+              styles.progressFill,
+              { width: `${completionPercentage}%` },
+            ]}
+          />
         </View>
 
         <Text style={styles.helperText}>
-          Add your details to personalize your training experience.
+          {completionPercentage < 100
+            ? "Add your details to personalize your training experience."
+            : "Great job! Your profile is complete and optimized."}
         </Text>
 
-        <TouchableOpacity
-          style={styles.completeButton}
-          onPress={() => showComingSoon("Complete your profile")}
-        >
-          <Text style={styles.completeButtonText}>Complete profile →</Text>
-        </TouchableOpacity>
+        {completionPercentage < 100 && (
+          <TouchableOpacity
+            style={styles.completeButton}
+            onPress={openDetailsModal}
+          >
+            <Text style={styles.completeButtonText}>Complete profile →</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       <Text style={styles.sectionHeading}>TRAINING PREFERENCES</Text>
@@ -212,8 +554,8 @@ export default function ProfileScreen() {
         <SettingRow
           icon={<Target size={19} color={COLORS.primary} />}
           title="Fitness goals"
-          subtitle="Strength, muscle gain, fat loss"
-          onPress={() => showComingSoon("Fitness goals")}
+          subtitle={formatGoalSubtitle()}
+          onPress={() => setActiveModal("goal")}
         />
 
         <View style={styles.separator} />
@@ -221,8 +563,8 @@ export default function ProfileScreen() {
         <SettingRow
           icon={<FeatureIcon name="workout" size={20} bare />}
           title="Training experience"
-          subtitle="Set your experience level"
-          onPress={() => showComingSoon("Training experience")}
+          subtitle={formatLevelSubtitle()}
+          onPress={() => setActiveModal("level")}
         />
 
         <View style={styles.separator} />
@@ -230,8 +572,8 @@ export default function ProfileScreen() {
         <SettingRow
           icon={<Calendar size={19} color={COLORS.primary} />}
           title="Workout schedule"
-          subtitle="Choose your training days"
-          onPress={() => showComingSoon("Workout schedule")}
+          subtitle={formatScheduleSubtitle()}
+          onPress={() => setActiveModal("schedule")}
         />
 
         <View style={styles.separator} />
@@ -239,8 +581,8 @@ export default function ProfileScreen() {
         <SettingRow
           icon={<Utensils size={19} color={COLORS.primary} />}
           title="Diet preferences"
-          subtitle="Vegetarian, non-vegetarian, other"
-          onPress={() => showComingSoon("Diet preferences")}
+          subtitle={formatDietSubtitle()}
+          onPress={() => setActiveModal("diet")}
         />
       </View>
 
@@ -262,7 +604,7 @@ export default function ProfileScreen() {
 
           <Switch
             value={notifications}
-            onValueChange={setNotifications}
+            onValueChange={(v) => void handleToggleNotifications(v)}
             trackColor={{
               false: COLORS.border,
               true: COLORS.primary,
@@ -283,7 +625,7 @@ export default function ProfileScreen() {
 
           <Switch
             value={reminders}
-            onValueChange={setReminders}
+            onValueChange={(v) => void handleToggleReminders(v)}
             trackColor={{
               false: COLORS.border,
               true: COLORS.primary,
@@ -308,7 +650,7 @@ export default function ProfileScreen() {
                 styles.unitOption,
                 units === "kg" && styles.unitOptionActive,
               ]}
-              onPress={() => setUnits("kg")}
+              onPress={() => void handleSelectUnits("kg")}
             >
               <Text
                 style={[
@@ -325,7 +667,7 @@ export default function ProfileScreen() {
                 styles.unitOption,
                 units === "lb" && styles.unitOptionActive,
               ]}
-              onPress={() => setUnits("lb")}
+              onPress={() => void handleSelectUnits("lb")}
             >
               <Text
                 style={[
@@ -356,7 +698,12 @@ export default function ProfileScreen() {
           icon={<HelpCircle size={19} color={COLORS.primary} />}
           title="Help & support"
           subtitle="Get help with NexFit"
-          onPress={() => showComingSoon("Help & support")}
+          onPress={() =>
+            Alert.alert(
+              "Help & Support",
+              "Need assistance? Email support@shivaytechinnovation.com or reach out from your account settings.",
+            )
+          }
         />
 
         <View style={styles.separator} />
@@ -365,7 +712,12 @@ export default function ProfileScreen() {
           icon={<Info size={19} color={COLORS.primary} />}
           title="About NexFit"
           subtitle="Version 1.0.0"
-          onPress={() => showComingSoon("About NexFit")}
+          onPress={() =>
+            Alert.alert(
+              "About NexFit",
+              "NexFit v1.0.0\nHigh-performance fitness and habit tracking.",
+            )
+          }
         />
 
         <View style={styles.separator} />
@@ -385,7 +737,7 @@ export default function ProfileScreen() {
           title="Sign out"
           subtitle="Sign out of your account"
           danger
-          onPress={handleSignOut}
+          onPress={() => void handleSignOut()}
         />
       </View>
 
@@ -518,6 +870,280 @@ export default function ProfileScreen() {
             </View>
           </View>
         </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Profile Details Edit Modal */}
+      <Modal
+        visible={activeModal === "details"}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setActiveModal(null)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.editModalOverlay}
+        >
+          <View style={[styles.editModalContainer, { maxHeight: "88%" }]}>
+            <Text style={styles.editModalTitle}>Edit Profile</Text>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Text style={styles.editInputLabel}>Full Name</Text>
+              <TextInput
+                style={styles.editModalInput}
+                value={formName}
+                onChangeText={setFormName}
+                placeholder="Your name"
+                placeholderTextColor={COLORS.textSecondary}
+              />
+
+              <Text style={styles.editInputLabel}>Phone Number (Optional)</Text>
+              <TextInput
+                style={styles.editModalInput}
+                value={formPhone}
+                onChangeText={setFormPhone}
+                placeholder="e.g. +91 9876543210"
+                placeholderTextColor={COLORS.textSecondary}
+                keyboardType="phone-pad"
+              />
+
+              <Text style={styles.editInputLabel}>Height (cm)</Text>
+              <TextInput
+                style={styles.editModalInput}
+                value={formHeight}
+                onChangeText={setFormHeight}
+                placeholder="e.g. 175"
+                placeholderTextColor={COLORS.textSecondary}
+                keyboardType="numeric"
+              />
+
+              <Text style={styles.editInputLabel}>Current Weight ({units})</Text>
+              <TextInput
+                style={styles.editModalInput}
+                value={formWeight}
+                onChangeText={setFormWeight}
+                placeholder={units === "lb" ? "e.g. 165" : "e.g. 75"}
+                placeholderTextColor={COLORS.textSecondary}
+                keyboardType="decimal-pad"
+              />
+
+              <Text style={styles.editInputLabel}>Target Weight ({units})</Text>
+              <TextInput
+                style={styles.editModalInput}
+                value={formTargetWeight}
+                onChangeText={setFormTargetWeight}
+                placeholder={units === "lb" ? "e.g. 155" : "e.g. 70"}
+                placeholderTextColor={COLORS.textSecondary}
+                keyboardType="decimal-pad"
+              />
+
+              <View style={styles.editModalActions}>
+                <TouchableOpacity
+                  style={styles.editModalCancelBtn}
+                  onPress={() => setActiveModal(null)}
+                  disabled={isSaving}
+                >
+                  <Text style={styles.modalCancelText}>Cancel</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.editModalSaveBtn}
+                  onPress={() => void handleSaveDetails()}
+                  disabled={isSaving}
+                >
+                  {isSaving ? (
+                    <ActivityIndicator size="small" color={COLORS.black} />
+                  ) : (
+                    <Text style={styles.editModalSaveText}>Save Changes</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Fitness Goal Selection Modal */}
+      <Modal
+        visible={activeModal === "goal"}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setActiveModal(null)}
+      >
+        <View style={styles.editModalOverlay}>
+          <View style={styles.editModalContainer}>
+            <Text style={styles.editModalTitle}>Select Fitness Goal</Text>
+            {FITNESS_GOALS.map((goal) => (
+              <TouchableOpacity
+                key={goal.value}
+                style={[
+                  styles.optionCard,
+                  user?.fitnessGoal === goal.value && styles.optionCardActive,
+                ]}
+                onPress={() => void handleSaveSetting("fitnessGoal", goal.value)}
+                disabled={isSaving}
+              >
+                <Text
+                  style={[
+                    styles.optionLabel,
+                    user?.fitnessGoal === goal.value &&
+                      styles.optionLabelActive,
+                  ]}
+                >
+                  {goal.label}
+                </Text>
+                <Text style={styles.optionDesc}>{goal.desc}</Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity
+              style={styles.editModalCloseBtn}
+              onPress={() => setActiveModal(null)}
+            >
+              <Text style={styles.modalCancelText}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Training Experience Modal */}
+      <Modal
+        visible={activeModal === "level"}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setActiveModal(null)}
+      >
+        <View style={styles.editModalOverlay}>
+          <View style={styles.editModalContainer}>
+            <Text style={styles.editModalTitle}>Training Experience</Text>
+            {EXPERIENCE_LEVELS.map((lvl) => (
+              <TouchableOpacity
+                key={lvl.value}
+                style={[
+                  styles.optionCard,
+                  user?.experienceLevel === lvl.value &&
+                    styles.optionCardActive,
+                ]}
+                onPress={() =>
+                  void handleSaveSetting("experienceLevel", lvl.value)
+                }
+                disabled={isSaving}
+              >
+                <Text
+                  style={[
+                    styles.optionLabel,
+                    user?.experienceLevel === lvl.value &&
+                      styles.optionLabelActive,
+                  ]}
+                >
+                  {lvl.label}
+                </Text>
+                <Text style={styles.optionDesc}>{lvl.desc}</Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity
+              style={styles.editModalCloseBtn}
+              onPress={() => setActiveModal(null)}
+            >
+              <Text style={styles.modalCancelText}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Workout Schedule Modal */}
+      <Modal
+        visible={activeModal === "schedule"}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setActiveModal(null)}
+      >
+        <View style={styles.editModalOverlay}>
+          <View style={styles.editModalContainer}>
+            <Text style={styles.editModalTitle}>Training Days Per Week</Text>
+            <View style={styles.scheduleRow}>
+              {[1, 2, 3, 4, 5, 6, 7].map((num) => (
+                <TouchableOpacity
+                  key={num}
+                  style={[
+                    styles.scheduleNumberBox,
+                    user?.workoutDaysPerWeek === num &&
+                      styles.scheduleNumberBoxActive,
+                  ]}
+                  onPress={() =>
+                    void handleSaveSetting("workoutDaysPerWeek", num)
+                  }
+                  disabled={isSaving}
+                >
+                  <Text
+                    style={[
+                      styles.scheduleNumberText,
+                      user?.workoutDaysPerWeek === num &&
+                        styles.scheduleNumberTextActive,
+                    ]}
+                  >
+                    {num}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Text style={styles.helperTextCentered}>
+              Select how many days you aim to work out each week.
+            </Text>
+            <TouchableOpacity
+              style={styles.editModalCloseBtn}
+              onPress={() => setActiveModal(null)}
+            >
+              <Text style={styles.modalCancelText}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Diet Preferences Modal */}
+      <Modal
+        visible={activeModal === "diet"}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setActiveModal(null)}
+      >
+        <View style={styles.editModalOverlay}>
+          <View style={styles.editModalContainer}>
+            <Text style={styles.editModalTitle}>Diet Preference</Text>
+            {DIET_PREFERENCES.map((diet) => (
+              <TouchableOpacity
+                key={diet.value}
+                style={[
+                  styles.optionCard,
+                  user?.dietPreference === diet.value &&
+                    styles.optionCardActive,
+                ]}
+                onPress={() =>
+                  void handleSaveSetting("dietPreference", diet.value)
+                }
+                disabled={isSaving}
+              >
+                <Text
+                  style={[
+                    styles.optionLabel,
+                    user?.dietPreference === diet.value &&
+                      styles.optionLabelActive,
+                  ]}
+                >
+                  {diet.label}
+                </Text>
+                <Text style={styles.optionDesc}>{diet.desc}</Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity
+              style={styles.editModalCloseBtn}
+              onPress={() => setActiveModal(null)}
+            >
+              <Text style={styles.modalCancelText}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
     </ScrollView>
   );
@@ -952,5 +1578,143 @@ const styles = StyleSheet.create({
   },
   modalButtonDisabled: {
     opacity: 0.55,
+  },
+  phoneRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 4,
+  },
+  phoneText: {
+    color: COLORS.primary,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  editModalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.75)",
+    justifyContent: "flex-end",
+  },
+  editModalContainer: {
+    backgroundColor: COLORS.surface,
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
+    padding: SPACING.xl,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  editModalTitle: {
+    color: COLORS.text,
+    fontSize: TYPOGRAPHY.heading,
+    fontWeight: "800",
+    marginBottom: SPACING.lg,
+  },
+  editInputLabel: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: "700",
+    marginBottom: 6,
+    textTransform: "uppercase",
+    letterSpacing: 1,
+  },
+  editModalInput: {
+    backgroundColor: COLORS.surfaceElevated,
+    color: COLORS.text,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+    fontSize: TYPOGRAPHY.body,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginBottom: SPACING.md,
+  },
+  editModalActions: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: SPACING.md,
+    marginTop: SPACING.md,
+  },
+  editModalCancelBtn: {
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  editModalSaveBtn: {
+    backgroundColor: COLORS.primary,
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: RADIUS.full,
+    alignItems: "center",
+    justifyContent: "center",
+    minWidth: 120,
+  },
+  editModalSaveText: {
+    color: COLORS.black,
+    fontSize: 13,
+    fontWeight: "900",
+  },
+  optionCard: {
+    backgroundColor: COLORS.surfaceElevated,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginBottom: SPACING.sm,
+  },
+  optionCardActive: {
+    borderColor: COLORS.primary,
+    backgroundColor: COLORS.primaryMuted,
+  },
+  optionLabel: {
+    color: COLORS.text,
+    fontSize: 14,
+    fontWeight: "800",
+    marginBottom: 4,
+  },
+  optionLabelActive: {
+    color: COLORS.primary,
+  },
+  optionDesc: {
+    color: COLORS.textSecondary,
+    fontSize: 11,
+  },
+  editModalCloseBtn: {
+    alignSelf: "center",
+    marginTop: SPACING.md,
+    padding: SPACING.sm,
+  },
+  scheduleRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginVertical: SPACING.md,
+  },
+  scheduleNumberBox: {
+    width: 42,
+    height: 48,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceElevated,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  scheduleNumberBoxActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  scheduleNumberText: {
+    color: COLORS.text,
+    fontSize: 16,
+    fontWeight: "800",
+  },
+  scheduleNumberTextActive: {
+    color: COLORS.black,
+  },
+  helperTextCentered: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    textAlign: "center",
+    marginTop: SPACING.sm,
   },
 });

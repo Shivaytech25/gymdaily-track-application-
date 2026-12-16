@@ -1,58 +1,24 @@
 
-import { Router, Request, Response, NextFunction } from "express";
-import jwt from "jsonwebtoken";
-import mongoose from "mongoose";
+import { Router, Response } from "express";
 import WorkoutPlan from "../models/WorkoutPlan";
+import {
+  completeExercise,
+  completeSession,
+  startWorkoutSession,
+} from "../controllers/workoutSessionController";
+import { getWorkoutHistory } from "../controllers/workoutHistoryController";
+import {
+  getCustomExercises,
+  createCustomExercise,
+  updateCustomExercise,
+  deleteCustomExercise,
+} from "../controllers/customExerciseController";
+import { authenticate, type AuthenticatedRequest } from "../middleware/authenticate";
 
 const router = Router();
 
-interface AuthRequest extends Request {
-  userId?: string;
-}
-
-const authenticate = (
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) => {
-  const authorization = req.headers.authorization;
-  const token = authorization?.startsWith("Bearer ")
-    ? authorization.slice(7)
-    : null;
-
-  if (!token) {
-    return res.status(401).json({ message: "Authentication token required" });
-  }
-
-  const secret = process.env.JWT_SECRET;
-
-  if (!secret) {
-    return res.status(500).json({ message: "JWT_SECRET is not configured" });
-  }
-
-  try {
-    const decoded = jwt.verify(token, secret);
-
-    if (typeof decoded === "string") {
-      return res.status(401).json({ message: "Invalid token payload" });
-    }
-
-    const payload = decoded as jwt.JwtPayload;
-    const id = payload.userId ?? payload.id ?? payload._id ?? payload.sub;
-
-    if (!id || !mongoose.isValidObjectId(id)) {
-      return res.status(401).json({ message: "Invalid user in token" });
-    }
-
-    req.userId = id;
-    next();
-  } catch {
-    return res.status(401).json({ message: "Invalid or expired token" });
-  }
-};
-
 // GET /api/workouts/me
-router.get("/me", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/me", authenticate, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const workout = await WorkoutPlan.findOne({ userId: req.userId });
 
@@ -67,7 +33,7 @@ router.get("/me", authenticate, async (req: AuthRequest, res: Response) => {
 });
 
 // POST /api/workouts
-router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/", authenticate, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { preferences, plan, completedExercises } = req.body;
 
@@ -81,7 +47,7 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
       !Number.isInteger(preferences.daysPerWeek) ||
       !Number.isFinite(preferences.duration) ||
       preferences.daysPerWeek < 1 ||
-      preferences.daysPerWeek > 6 ||
+      preferences.daysPerWeek > 7 ||
       preferences.duration < 10 ||
       preferences.duration > 180
     ) {
@@ -90,17 +56,40 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
       });
     }
 
+    const existing = await WorkoutPlan.findOne({ userId: req.userId });
+    const setFields: Record<string, unknown> = {
+      preferences,
+      plan,
+    };
+
+    if (Array.isArray(completedExercises) && completedExercises.length > 0) {
+      setFields.completedExercises = completedExercises;
+    } else if (existing?.completedExercises && existing.completedExercises.length > 0) {
+      setFields.completedExercises = existing.completedExercises;
+    } else if (Array.isArray(completedExercises)) {
+      setFields.completedExercises = completedExercises;
+    }
+
+    const updateOps: Record<string, unknown> = {
+      $set: setFields,
+    };
+
+    if (
+      existing?.preferences &&
+      JSON.stringify(existing.preferences) !== JSON.stringify(preferences)
+    ) {
+      updateOps.$push = {
+        preferenceHistory: {
+          preferences: existing.preferences,
+          effectiveDate: new Date(),
+          createdAt: new Date(),
+        },
+      };
+    }
+
     const workout = await WorkoutPlan.findOneAndUpdate(
       { userId: req.userId },
-      {
-        $set: {
-          preferences,
-          plan,
-          ...(Array.isArray(completedExercises)
-            ? { completedExercises }
-            : {}),
-        },
-      },
+      updateOps,
       {
         new: true,
         upsert: true,
@@ -124,7 +113,7 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
 router.patch(
   "/completed",
   authenticate,
-  async (req: AuthRequest, res: Response) => {
+  async (req: AuthenticatedRequest, res: Response) => {
     try {
       const { completedExercises } = req.body;
 
@@ -162,5 +151,16 @@ router.patch(
     }
   }
 );
+
+router.post("/start", authenticate, startWorkoutSession);
+router.post("/complete-exercise", authenticate, completeExercise);
+router.post("/complete-session", authenticate, completeSession);
+router.get("/history", authenticate, getWorkoutHistory);
+
+router.get("/custom-exercises", authenticate, getCustomExercises);
+router.post("/custom-exercises", authenticate, createCustomExercise);
+router.put("/custom-exercises/:id", authenticate, updateCustomExercise);
+router.patch("/custom-exercises/:id", authenticate, updateCustomExercise);
+router.delete("/custom-exercises/:id", authenticate, deleteCustomExercise);
 
 export default router;

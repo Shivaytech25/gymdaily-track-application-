@@ -56,8 +56,11 @@ export async function getWorkoutCalendar(req: Request, res: Response) {
     const start = new Date(Date.UTC(year, monthNumber - 1, 1));
     const end = new Date(Date.UTC(year, monthNumber, 1));
 
+    const includeCancelled = req.query.includeCancelled === "true";
+
     const sessions = await WorkoutSession.find({
       userId,
+      ...(includeCancelled ? {} : { status: { $ne: "cancelled" } }),
       workoutDate: { $gte: start, $lt: end },
     })
       .sort({ workoutDate: 1 })
@@ -124,8 +127,11 @@ export async function getWorkoutsByDate(req: Request, res: Response) {
     const nextDay = new Date(date);
     nextDay.setUTCDate(nextDay.getUTCDate() + 1);
 
+    const includeCancelled = req.query.includeCancelled === "true";
+
     const sessions = await WorkoutSession.find({
       userId,
+      ...(includeCancelled ? {} : { status: { $ne: "cancelled" } }),
       workoutDate: { $gte: date, $lt: nextDay },
     })
       .sort({ workoutDate: 1 })
@@ -187,7 +193,11 @@ export async function getWorkoutHistory(req: Request, res: Response) {
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
 
-    const filter: Record<string, unknown> = { userId };
+    const includeCancelled = req.query.includeCancelled === "true";
+    const filter: Record<string, unknown> = {
+      userId,
+      ...(includeCancelled ? {} : { status: { $ne: "cancelled" } }),
+    };
 
     if (from || to) {
       const range: Record<string, Date> = {};
@@ -212,6 +222,7 @@ export async function getWorkoutHistory(req: Request, res: Response) {
     return res.status(200).json({
       success: true,
       data: sessions,
+      sessions,
       pagination: {
         page,
         limit,

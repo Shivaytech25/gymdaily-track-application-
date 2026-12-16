@@ -1,31 +1,101 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  StatusBar,
-  Alert,
+  Pencil,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Zap,
+} from "lucide-react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
   ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { SlidersHorizontal, Sparkles, Zap } from "lucide-react-native";
 
 import { FeatureIcon } from "../../components/FeatureIcon";
-import { COLORS, SPACING, RADIUS } from "../../constants/theme";
+import { COLORS, RADIUS, SPACING } from "../../constants/theme";
 import {
   Exercise,
+  findPlanDayIndex,
   FitnessLevel,
+  generateWorkoutPlan,
+  getExerciseLibrary,
+  getWeekdayWorkoutIndex,
   PlanMode,
   WorkoutDay,
   WorkoutGoal,
   WorkoutLocation,
-  generateWorkoutPlan,
-  getExerciseLibrary,
 } from "../../constants/workouts";
 import { useAuth } from "../../context/AuthContext";
-import { fetchWorkout, saveWorkout } from "../../services/workoutApi";
+import { ApiError } from "../../services/apiHttp";
+import {
+  createCustomExercise,
+  CustomExerciseItem,
+  deleteCustomExercise,
+  fetchCustomExercises,
+  fetchWorkout,
+  saveWorkout,
+  updateCustomExercise,
+} from "../../services/workoutApi";
+import {
+  completeExercise as completeExerciseApi,
+  completeSession as completeSessionApi,
+  fetchWorkoutSessionsByDate,
+  WorkoutSession,
+} from "../../services/workoutSessionApi";
+import {
+  getLocalDateString,
+  getWeekKey,
+  useDayChangeDetector,
+} from "../../utils/dateUtils";
+
+const getScopedCompletionKey = (
+  weekKey: string,
+  dayId: string,
+  exerciseId: string,
+) => `${weekKey}:${dayId}:${exerciseId}`;
+
+const pickTodaySession = (
+  sessions: WorkoutSession[],
+): WorkoutSession | null => {
+  const nonCancelled = sessions.filter((s) => s.status !== "cancelled");
+  return (
+    nonCancelled.find((s) => s.status === "completed") ||
+    nonCancelled[0] ||
+    null
+  );
+};
+
+const isExerciseCompletedInSession = (
+  session: WorkoutSession | null,
+  exercise: Exercise,
+): boolean => {
+  if (!session || session.status === "cancelled") return false;
+  return (session.exercises || []).some((ex) => {
+    const matchesId = Boolean(ex.exerciseId) && ex.exerciseId === exercise.id;
+    const matchesName =
+      ex.exerciseName.trim().toLowerCase() ===
+      exercise.name.trim().toLowerCase();
+    if (!matchesId && !matchesName) return false;
+    return (
+      Array.isArray(ex.sets) &&
+      ex.sets.length > 0 &&
+      ex.sets.every((s) => s.completed)
+    );
+  });
+};
 
 type Choice<T extends string> = {
   label: string;
@@ -34,10 +104,26 @@ type Choice<T extends string> = {
 };
 
 const GOALS: Choice<WorkoutGoal>[] = [
-  { label: "Build Muscle", value: "muscle", description: "Build muscle and size" },
-  { label: "Lose Fat", value: "fat", description: "Focus on activity and conditioning" },
-  { label: "Build Strength", value: "strength", description: "Improve strength" },
-  { label: "Stay Fit", value: "fitness", description: "Improve general fitness" },
+  {
+    label: "Build Muscle",
+    value: "muscle",
+    description: "Build muscle and size",
+  },
+  {
+    label: "Lose Fat",
+    value: "fat",
+    description: "Focus on activity and conditioning",
+  },
+  {
+    label: "Build Strength",
+    value: "strength",
+    description: "Improve strength",
+  },
+  {
+    label: "Stay Fit",
+    value: "fitness",
+    description: "Improve general fitness",
+  },
 ];
 
 const LEVELS: Choice<FitnessLevel>[] = [
@@ -51,11 +137,11 @@ const LOCATIONS: Choice<WorkoutLocation>[] = [
   { label: "Home", value: "home", description: "Bodyweight and dumbbells" },
 ];
 
-const DAYS = [2, 3, 4, 5, 6];
+const DAYS = [2, 3, 4, 5, 6, 7];
 const DURATIONS = [20, 30, 45, 60, 90];
 
 export default function WorkoutsScreen() {
-  const { accessToken } = useAuth();
+  const { accessToken, isInitializing } = useAuth();
 
   const [goal, setGoal] = useState<WorkoutGoal>("muscle");
   const [level, setLevel] = useState<FitnessLevel>("beginner");
@@ -65,9 +151,29 @@ export default function WorkoutsScreen() {
   const [mode, setMode] = useState<PlanMode>("automatic");
 
   const [plan, setPlan] = useState<WorkoutDay[] | null>(null);
-  const [activeDay, setActiveDay] = useState(0);
+  const [activeDay, setActiveDay] = useState(() => getWeekdayWorkoutIndex());
   const [completed, setCompleted] = useState<string[]>([]);
   const [showLibrary, setShowLibrary] = useState(false);
+
+  const [customExercises, setCustomExercises] = useState<CustomExerciseItem[]>(
+    [],
+  );
+  const [showCustomModal, setShowCustomModal] = useState(false);
+  const [customName, setCustomName] = useState("");
+  const [customMuscle, setCustomMuscle] = useState("Full Body");
+  const [customSets, setCustomSets] = useState("3");
+  const [customReps, setCustomReps] = useState("10");
+  const [customDurationSec, setCustomDurationSec] = useState("");
+  const [editingCustomId, setEditingCustomId] = useState<string | null>(null);
+  const [isSavingCustom, setIsSavingCustom] = useState(false);
+
+  const [todayWeekday, setTodayWeekday] = useState(() =>
+    getWeekdayWorkoutIndex(),
+  );
+  const [currentWeekKey, setCurrentWeekKey] = useState(() => getWeekKey());
+  const [todaySession, setTodaySession] = useState<WorkoutSession | null>(null);
+  const [syncingExerciseIds, setSyncingExerciseIds] = useState<string[]>([]);
+  const [isCompletingSession, setIsCompletingSession] = useState(false);
 
   const [isLoadingWorkout, setIsLoadingWorkout] = useState(true);
   const [isSavingWorkout, setIsSavingWorkout] = useState(false);
@@ -77,9 +183,8 @@ export default function WorkoutsScreen() {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initialLoadFinished = useRef(false);
 
-  const library = useMemo(() => getExerciseLibrary(), []);
+  const standardLibrary = useMemo(() => getExerciseLibrary(), []);
 
-  // Local plan generator expects durationMinutes.
   const preferences = {
     goal,
     level,
@@ -90,9 +195,31 @@ export default function WorkoutsScreen() {
   };
 
   const currentDay = plan?.[activeDay];
+  const todayPlanIndex = useMemo(
+    () => (plan ? findPlanDayIndex(plan, todayWeekday) : 0),
+    [plan, todayWeekday],
+  );
 
-  // Load the user's saved workout from the backend.
+  const isDayToday = useCallback(
+    (day: WorkoutDay, dayIndex?: number): boolean => {
+      if (typeof day.weekdayIndex === "number") {
+        return day.weekdayIndex === todayWeekday;
+      }
+      return dayIndex === todayPlanIndex;
+    },
+    [todayWeekday, todayPlanIndex],
+  );
+
+  useDayChangeDetector((newDay) => {
+    const nextWeekday = getWeekdayWorkoutIndex(newDay);
+    setTodayWeekday(nextWeekday);
+    setCurrentWeekKey(getWeekKey(newDay));
+    setTodaySession(null);
+    setActiveDay((prev) => (plan ? findPlanDayIndex(plan, nextWeekday) : prev));
+  });
+
   useEffect(() => {
+    if (isInitializing) return;
     let cancelled = false;
 
     async function loadSavedWorkout() {
@@ -100,6 +227,7 @@ export default function WorkoutsScreen() {
         setIsLoadingWorkout(false);
         setWorkoutLoaded(true);
         initialLoadFinished.current = true;
+        setSaveMessage("Log in to save your workout plan.");
         return;
       }
 
@@ -116,24 +244,71 @@ export default function WorkoutsScreen() {
             ? (saved.plan as WorkoutDay[])
             : [];
 
-          // Handle incomplete or older saved records safely.
           if (p) {
             setGoal((p.goal || "muscle") as WorkoutGoal);
             setLevel((p.level || "beginner") as FitnessLevel);
             setLocation((p.location || "gym") as WorkoutLocation);
-            setDays(Number(p.daysPerWeek) || 4);
+            setDays(Number(p.daysPerWeek) || 7);
             setDuration(Number(p.duration) || 45);
             setMode((p.mode || "automatic") as PlanMode);
           }
 
-          setPlan(savedPlan.length > 0 ? savedPlan : null);
+          const hasOldArrangement = savedPlan.some(
+            (d) =>
+              (d.title === "Day 1" && d.focus === "Upper Body") ||
+              (d.title === "Day 2" && d.focus === "Lower Body") ||
+              d.title === "Day 0",
+          );
+
+          const todayIdx = getWeekdayWorkoutIndex();
+          setTodayWeekday(todayIdx);
+          setCurrentWeekKey(getWeekKey());
+
+          const resolvedPlan =
+            hasOldArrangement || savedPlan.length === 0
+              ? generateWorkoutPlan({
+                  goal: (p?.goal || "muscle") as WorkoutGoal,
+                  level: (p?.level || "beginner") as FitnessLevel,
+                  location: (p?.location || "gym") as WorkoutLocation,
+                  daysPerWeek: Number(p?.daysPerWeek) || 7,
+                  durationMinutes: Number(p?.duration) || 45,
+                  mode: (p?.mode || "automatic") as PlanMode,
+                })
+              : savedPlan;
+
+          setPlan(resolvedPlan);
+          setActiveDay(findPlanDayIndex(resolvedPlan, todayIdx));
           setCompleted(
             Array.isArray(saved.completedExercises)
               ? saved.completedExercises
               : [],
           );
-          setActiveDay(0);
           setSaveMessage("Your saved plan is ready.");
+        } else {
+          setTodaySession(null);
+        }
+
+        try {
+          const userCustoms = await fetchCustomExercises(accessToken);
+          if (!cancelled) setCustomExercises(userCustoms);
+        } catch (e) {
+          console.warn("Could not load custom exercises:", e);
+        }
+
+        try {
+          const todaySessions = await fetchWorkoutSessionsByDate(
+            accessToken,
+            getLocalDateString(),
+          );
+          if (!cancelled) {
+            setTodaySession(
+              Array.isArray(todaySessions)
+                ? pickTodaySession(todaySessions)
+                : null,
+            );
+          }
+        } catch {
+          // Non-fatal sync check
         }
       } catch (error) {
         if (!cancelled) {
@@ -153,15 +328,39 @@ export default function WorkoutsScreen() {
     }
 
     initialLoadFinished.current = false;
-    loadSavedWorkout();
+    void loadSavedWorkout();
 
     return () => {
       cancelled = true;
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
-  }, [accessToken]);
+  }, [accessToken, isInitializing]);
 
-  // Save plan and progress after changes, with a short debounce.
+  useFocusEffect(
+    useCallback(() => {
+      if (!initialLoadFinished.current || !accessToken) return;
+      let active = true;
+
+      const todayIdx = getWeekdayWorkoutIndex();
+      setTodayWeekday(todayIdx);
+      setCurrentWeekKey(getWeekKey());
+
+      void fetchWorkoutSessionsByDate(accessToken, getLocalDateString())
+        .then((sessions) => {
+          if (active && Array.isArray(sessions)) {
+            setTodaySession(pickTodaySession(sessions));
+          }
+        })
+        .catch(() => {
+          // Non-fatal focus refresh
+        });
+
+      return () => {
+        active = false;
+      };
+    }, [accessToken]),
+  );
+
   useEffect(() => {
     if (
       !workoutLoaded ||
@@ -240,11 +439,190 @@ export default function WorkoutsScreen() {
       return;
     }
 
+    const todayIdx = getWeekdayWorkoutIndex();
     setPlan(generated);
-    setActiveDay(0);
-    setCompleted([]);
+    setActiveDay(findPlanDayIndex(generated, todayIdx));
+    // Preserve completed exercises so history is never wiped by regenerating
     setShowLibrary(false);
     setSaveMessage("Saving your plan...");
+  };
+
+  const handleOpenAddCustomExercise = () => {
+    setEditingCustomId(null);
+    setCustomName("");
+    setCustomMuscle("Full Body");
+    setCustomSets("3");
+    setCustomReps("10");
+    setCustomDurationSec("60");
+    setShowCustomModal(true);
+  };
+
+  const handleEditCustomExercise = (ex: CustomExerciseItem) => {
+    setEditingCustomId(ex._id);
+    setCustomName(ex.name);
+    setCustomMuscle(ex.muscle || "Full Body");
+    setCustomSets(String(ex.sets || 3));
+    setCustomReps(String(ex.reps || 10));
+    setCustomDurationSec(
+      ex.durationSeconds ? String(ex.durationSeconds) : "",
+    );
+    setShowCustomModal(true);
+  };
+
+  const handleSaveCustomExercise = async () => {
+    if (!accessToken) {
+      Alert.alert(
+        "Login Required",
+        "Please log in to manage custom exercises.",
+      );
+      return;
+    }
+
+    const trimmed = customName.trim();
+    if (!trimmed) {
+      Alert.alert("Required", "Please enter an exercise name.");
+      return;
+    }
+
+    const parsedSets = Number(customSets);
+    const parsedReps = Number(customReps);
+    const parsedDuration = customDurationSec.trim()
+      ? Number(customDurationSec)
+      : undefined;
+
+    if (!parsedSets || parsedSets < 1 || !parsedReps || parsedReps < 1) {
+      Alert.alert(
+        "Invalid Input",
+        "Please enter valid sets and repetitions.",
+      );
+      return;
+    }
+
+    setIsSavingCustom(true);
+    try {
+      if (editingCustomId) {
+        const updated = await updateCustomExercise(
+          accessToken,
+          editingCustomId,
+          {
+            name: trimmed,
+            muscle: customMuscle,
+            category: customMuscle,
+            sets: parsedSets,
+            reps: parsedReps,
+            durationSeconds: parsedDuration,
+          },
+        );
+
+        setCustomExercises((prev) =>
+          prev.map((item) => (item._id === editingCustomId ? updated : item)),
+        );
+
+        if (currentDay) {
+          const updatedExercises = currentDay.exercises.map((item) =>
+            item.id === `custom-${editingCustomId}`
+              ? {
+                  ...item,
+                  name: updated.name,
+                  muscle: updated.muscle,
+                  sets: updated.sets,
+                  reps: updated.reps,
+                }
+              : item,
+          );
+          updateCurrentDay({ ...currentDay, exercises: updatedExercises });
+        }
+      } else {
+        const created = await createCustomExercise(accessToken, {
+          name: trimmed,
+          muscle: customMuscle,
+          category: customMuscle,
+          sets: parsedSets,
+          reps: parsedReps,
+          durationSeconds: parsedDuration,
+        });
+
+        setCustomExercises((prev) => [created, ...prev]);
+
+        if (currentDay) {
+          const newExercise: Exercise = {
+            id: `custom-${created._id}`,
+            name: created.name,
+            muscle: created.muscle,
+            equipment: created.equipment || ["Custom"],
+            goals: ["muscle", "fat", "strength", "fitness"],
+            locations: ["gym", "home"],
+            sets: created.sets,
+            reps: created.reps,
+            restSeconds: 60,
+          };
+          updateCurrentDay({
+            ...currentDay,
+            exercises: [...currentDay.exercises, newExercise],
+          });
+        }
+      }
+
+      setShowCustomModal(false);
+      setEditingCustomId(null);
+
+      try {
+        const refreshed = await fetchCustomExercises(accessToken);
+        if (Array.isArray(refreshed)) {
+          setCustomExercises(refreshed);
+        }
+      } catch (refreshErr) {
+        console.warn("Could not refresh custom exercises:", refreshErr);
+      }
+    } catch (e) {
+      Alert.alert(
+        "Error",
+        e instanceof Error ? e.message : "Failed to save custom exercise.",
+      );
+    } finally {
+      setIsSavingCustom(false);
+    }
+  };
+
+  const handleDeleteCustomExercise = (exId: string, exName: string) => {
+    if (!accessToken) return;
+
+    Alert.alert(
+      "Delete Custom Exercise",
+      `Are you sure you want to delete "${exName}"?\n\nPreviously completed workout history will not be affected.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteCustomExercise(accessToken, exId);
+              setCustomExercises((prev) =>
+                prev.filter((item) => item._id !== exId),
+              );
+              if (currentDay) {
+                const filtered = currentDay.exercises.filter(
+                  (item) => item.id !== `custom-${exId}`,
+                );
+                updateCurrentDay({ ...currentDay, exercises: filtered });
+              }
+              const refreshed = await fetchCustomExercises(accessToken);
+              if (Array.isArray(refreshed)) {
+                setCustomExercises(refreshed);
+              }
+            } catch (e) {
+              Alert.alert(
+                "Error",
+                e instanceof Error
+                  ? e.message
+                  : "Failed to delete custom exercise.",
+              );
+            }
+          },
+        },
+      ],
+    );
   };
 
   const addExercise = (exercise: Exercise) => {
@@ -269,26 +647,175 @@ export default function WorkoutsScreen() {
   const removeExercise = (id: string) => {
     if (!currentDay) return;
 
+    const exercise = currentDay.exercises.find((item) => item.id === id);
+    if (
+      exercise &&
+      accessToken &&
+      isDayToday(currentDay, activeDay) &&
+      isExerciseCompletedInSession(todaySession, exercise)
+    ) {
+      Alert.alert(
+        "Exercise Synced",
+        "This exercise is already completed in today's workout session and stays locked to preserve your history.",
+      );
+      return;
+    }
+
     updateCurrentDay({
       ...currentDay,
-      exercises: currentDay.exercises.filter((exercise) => exercise.id !== id),
+      exercises: currentDay.exercises.filter((item) => item.id !== id),
     });
 
+    const scopedKey = getScopedCompletionKey(currentWeekKey, currentDay.id, id);
     setCompleted((previous) =>
-      previous.filter((item) => item !== `${currentDay.id}:${id}`),
+      previous.filter((item) => item !== scopedKey),
     );
   };
 
-  const toggleExercise = (id: string) => {
+  const isExerciseDoneForDay = useCallback(
+    (day: WorkoutDay, exercise: Exercise, dayIndex?: number): boolean => {
+      if (accessToken && isDayToday(day, dayIndex)) {
+        return isExerciseCompletedInSession(todaySession, exercise);
+      }
+      const scopedKey = getScopedCompletionKey(
+        currentWeekKey,
+        day.id,
+        exercise.id,
+      );
+      return completed.includes(scopedKey);
+    },
+    [accessToken, isDayToday, todaySession, currentWeekKey, completed],
+  );
+
+  const toggleExercise = async (id: string) => {
     if (!currentDay) return;
 
-    const key = `${currentDay.id}:${id}`;
+    const exercise = currentDay.exercises.find((item) => item.id === id);
+    if (!exercise) return;
 
-    setCompleted((previous) =>
-      previous.includes(key)
-        ? previous.filter((item) => item !== key)
-        : [...previous, key],
-    );
+    const viewingToday = isDayToday(currentDay, activeDay);
+    const scopedKey = getScopedCompletionKey(currentWeekKey, currentDay.id, id);
+    const currentlyDone = isExerciseDoneForDay(currentDay, exercise, activeDay);
+
+    if (currentlyDone) {
+      if (accessToken && viewingToday) {
+        Alert.alert(
+          todaySession?.status === "completed"
+            ? "Session Completed"
+            : "Exercise Synced",
+          todaySession?.status === "completed"
+            ? "Today's workout session is already completed and saved to your history. Completed exercises cannot be unchecked."
+            : "This exercise has already been synced to today's workout session and cannot be unchecked from the checklist.",
+        );
+        return;
+      }
+
+      setCompleted((previous) => previous.filter((item) => item !== scopedKey));
+      return;
+    }
+
+    if (!accessToken || !viewingToday) {
+      setCompleted((previous) =>
+        previous.includes(scopedKey) ? previous : [...previous, scopedKey],
+      );
+      return;
+    }
+
+    if (todaySession?.status === "completed") {
+      Alert.alert(
+        "Session Completed",
+        "Today's workout session is already completed and saved to your history.",
+      );
+      return;
+    }
+
+    if (syncingExerciseIds.includes(id) || isCompletingSession) {
+      return;
+    }
+
+    setSyncingExerciseIds((prev) => [...prev, id]);
+    try {
+      const setsCount = exercise.sets || 3;
+      const repsCount = exercise.reps || 10;
+      const result = await completeExerciseApi(accessToken, {
+        exerciseId: exercise.id,
+        exerciseName: exercise.name,
+        category: exercise.muscle,
+        machineName: exercise.muscle,
+        workoutDate: getLocalDateString(),
+        durationSeconds: setsCount * 90,
+        sets: Array.from({ length: setsCount }).map((_, idx) => ({
+          setNumber: idx + 1,
+          weightKg: 20,
+          reps: repsCount,
+          completed: true,
+        })),
+        reps: repsCount * setsCount,
+        weight: 20,
+      });
+
+      const updatedSession = result.session;
+      setTodaySession(updatedSession);
+      setCompleted((previous) =>
+        previous.includes(scopedKey) ? previous : [...previous, scopedKey],
+      );
+
+      const allPlanExercisesCompleted =
+        currentDay.exercises.length > 0 &&
+        currentDay.exercises.every((ex) =>
+          isExerciseCompletedInSession(updatedSession, ex),
+        );
+      const allSessionSetsCompleted =
+        updatedSession.exercises.length > 0 &&
+        updatedSession.exercises.every(
+          (ex) =>
+            Array.isArray(ex.sets) &&
+            ex.sets.length > 0 &&
+            ex.sets.every((s) => s.completed),
+        );
+
+      if (
+        allPlanExercisesCompleted &&
+        allSessionSetsCompleted &&
+        updatedSession.status !== "completed"
+      ) {
+        setIsCompletingSession(true);
+        try {
+          const completedSession = await completeSessionApi(accessToken, {
+            sessionId: updatedSession._id,
+            workoutDate: getLocalDateString(),
+            durationMinutes: Math.max(15, currentDay.exercises.length * 8),
+          });
+          setTodaySession(completedSession);
+        } finally {
+          setIsCompletingSession(false);
+        }
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        Alert.alert("Session Completed", e.message);
+        try {
+          const sessions = await fetchWorkoutSessionsByDate(
+            accessToken,
+            getLocalDateString(),
+          );
+          if (Array.isArray(sessions)) {
+            setTodaySession(pickTodaySession(sessions));
+          }
+        } catch {
+          // Ignore refresh failure
+        }
+      } else {
+        Alert.alert(
+          "Sync Failed",
+          e instanceof Error
+            ? e.message
+            : "Could not sync completed exercise. Please try again.",
+        );
+      }
+    } finally {
+      setSyncingExerciseIds((prev) => prev.filter((item) => item !== id));
+    }
   };
 
   const updateExercise = (
@@ -300,31 +827,32 @@ export default function WorkoutsScreen() {
 
     updateCurrentDay({
       ...currentDay,
-      exercises: currentDay.exercises.map((exercise) =>
-        exercise.id === exerciseId
+      exercises: currentDay.exercises.map((exercise) => {
+        return exercise.id === exerciseId
           ? { ...exercise, [field]: Math.max(1, exercise[field] + amount) }
-          : exercise,
-      ),
+          : exercise;
+      }),
     });
   };
 
   const dayCompleted = currentDay
     ? currentDay.exercises.filter((exercise) =>
-        completed.includes(`${currentDay.id}:${exercise.id}`),
+        isExerciseDoneForDay(currentDay, exercise, activeDay),
       ).length
     : 0;
 
   const totalExercises =
     plan?.reduce((total, day) => total + day.exercises.length, 0) ?? 0;
 
-  const totalCompleted = completed.filter((key) => {
-    const [dayId, exerciseId] = key.split(":");
-    return plan?.some(
-      (day) =>
-        day.id === dayId &&
-        day.exercises.some((exercise) => exercise.id === exerciseId),
-    );
-  }).length;
+  const totalCompleted =
+    plan?.reduce(
+      (sum, day, idx) =>
+        sum +
+        day.exercises.filter((exercise) =>
+          isExerciseDoneForDay(day, exercise, idx),
+        ).length,
+      0,
+    ) ?? 0;
 
   const renderChoices = <T extends string>(
     choices: Choice<T>[],
@@ -349,7 +877,6 @@ export default function WorkoutsScreen() {
                 <Text style={styles.mutedText}>{choice.description}</Text>
               ) : null}
             </View>
-
             <View style={[styles.radio, active && styles.radioActive]}>
               {active ? <View style={styles.radioDot} /> : null}
             </View>
@@ -366,17 +893,17 @@ export default function WorkoutsScreen() {
     suffix: string,
   ) => (
     <View style={styles.numberRow}>
-      {values.map((value) => {
-        const active = selected === value;
+      {values.map((item) => {
+        const active = selected === item;
 
         return (
           <Pressable
-            key={value}
-            onPress={() => onChange(value)}
+            key={item}
+            onPress={() => onChange(item)}
             style={[styles.numberCard, active && styles.choiceActive]}
           >
             <Text style={[styles.numberValue, active && styles.activeText]}>
-              {value}
+              {item}
             </Text>
             <Text style={[styles.numberSuffix, active && styles.activeText]}>
               {suffix}
@@ -386,6 +913,7 @@ export default function WorkoutsScreen() {
       })}
     </View>
   );
+
   if (isLoadingWorkout) {
     return (
       <SafeAreaView style={styles.container} edges={["top"]}>
@@ -573,7 +1101,12 @@ export default function WorkoutsScreen() {
                     {days} training days per week
                   </Text>
                 </View>
-                <FeatureIcon name="workout" size={28} containerSize={48} style={styles.heroIconWrap} />
+                <FeatureIcon
+                  name="workout"
+                  size={28}
+                  containerSize={48}
+                  style={styles.heroIconWrap}
+                />
               </View>
 
               <View style={styles.progressTrack}>
@@ -621,6 +1154,7 @@ export default function WorkoutsScreen() {
                       style={[styles.dayChipLabel, active && styles.activeText]}
                     >
                       {day.title}
+                      {day.dayName ? ` · ${day.dayName.slice(0, 3)}` : ""}
                     </Text>
                     <Text
                       style={[styles.dayChipFocus, active && styles.activeText]}
@@ -635,27 +1169,184 @@ export default function WorkoutsScreen() {
             {currentDay ? (
               <>
                 <View style={styles.exerciseHeader}>
-                  <View>
+                  <View style={{ flex: 1, marginRight: 8 }}>
                     <Text style={styles.sectionTitle}>{currentDay.focus}</Text>
                     <Text style={styles.mutedText}>
-                      {currentDay.exercises.length} exercises
+                      {currentDay.exercises.length} exercises{" "}
+                      {currentDay.dayName ? `· ${currentDay.dayName}` : ""}
                     </Text>
                   </View>
 
-                  <Pressable
-                    onPress={() => setShowLibrary((previous) => !previous)}
-                    style={styles.addButton}
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      gap: 6,
+                      alignItems: "center",
+                    }}
                   >
-                    <Text style={styles.addButtonText}>
-                      {showLibrary ? "CLOSE" : "+ ADD"}
-                    </Text>
-                  </Pressable>
+                    <TouchableOpacity
+                      onPress={handleOpenAddCustomExercise}
+                      style={styles.customAddBtn}
+                    >
+                      <Text style={styles.customAddBtnText}>+ MY EXERCISE</Text>
+                    </TouchableOpacity>
+
+                    <Pressable
+                      onPress={() => setShowLibrary((previous) => !previous)}
+                      style={styles.addButton}
+                    >
+                      <Text style={styles.addButtonText}>
+                        {showLibrary ? "CLOSE" : "+ LIBRARY"}
+                      </Text>
+                    </Pressable>
+                  </View>
                 </View>
 
                 {showLibrary ? (
                   <View style={styles.libraryCard}>
-                    <Text style={styles.libraryTitle}>Exercise library</Text>
-                    {library
+                    <View style={styles.libraryHeaderRow}>
+                      <Text style={styles.libraryTitle}>Exercise Library</Text>
+                      <TouchableOpacity
+                        onPress={handleOpenAddCustomExercise}
+                        style={styles.libraryAddCustomBtn}
+                      >
+                        <Text style={styles.libraryAddCustomBtnText}>
+                          + ADD MY EXERCISE
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {customExercises.length > 0 && (
+                      <View style={{ marginBottom: 14 }}>
+                        <Text
+                          style={[
+                            styles.statLabel,
+                            {
+                              color: COLORS.primary,
+                              marginBottom: 8,
+                              fontSize: 11,
+                            },
+                          ]}
+                        >
+                          MY CUSTOM EXERCISES
+                        </Text>
+                        {customExercises.map((cEx) => {
+                          const isInToday = currentDay.exercises.some(
+                            (item) => item.id === `custom-${cEx._id}`,
+                          );
+                          return (
+                            <View
+                              key={cEx._id}
+                              style={[
+                                styles.libraryItem,
+                                styles.customLibraryItem,
+                              ]}
+                            >
+                              <View style={{ flex: 1 }}>
+                                <View
+                                  style={{
+                                    flexDirection: "row",
+                                    alignItems: "center",
+                                    gap: 6,
+                                  }}
+                                >
+                                  <Text style={styles.choiceTitle}>
+                                    {cEx.name}
+                                  </Text>
+                                  <View style={styles.customBadge}>
+                                    <Text style={styles.customBadgeText}>
+                                      CUSTOM
+                                    </Text>
+                                  </View>
+                                </View>
+                                <Text style={styles.mutedText}>
+                                  {cEx.muscle} · {cEx.sets} sets × {cEx.reps}{" "}
+                                  reps{" "}
+                                  {cEx.durationSeconds
+                                    ? `· ${cEx.durationSeconds}s`
+                                    : ""}
+                                </Text>
+                              </View>
+                              <View
+                                style={{
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  gap: 6,
+                                }}
+                              >
+                                <TouchableOpacity
+                                  onPress={() => handleEditCustomExercise(cEx)}
+                                  style={{ padding: 6 }}
+                                  accessibilityLabel={`Edit ${cEx.name}`}
+                                >
+                                  <Pencil
+                                    size={15}
+                                    color={COLORS.textSecondary}
+                                  />
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                  onPress={() =>
+                                    handleDeleteCustomExercise(
+                                      cEx._id,
+                                      cEx.name,
+                                    )
+                                  }
+                                  style={{ padding: 6 }}
+                                  accessibilityLabel={`Delete ${cEx.name}`}
+                                >
+                                  <Trash2 size={15} color={COLORS.danger} />
+                                </TouchableOpacity>
+                                {!isInToday ? (
+                                  <TouchableOpacity
+                                    onPress={() =>
+                                      addExercise({
+                                        id: `custom-${cEx._id}`,
+                                        name: cEx.name,
+                                        muscle: cEx.muscle,
+                                        equipment: cEx.equipment || ["Custom"],
+                                        goals: [
+                                          "muscle",
+                                          "fat",
+                                          "strength",
+                                          "fitness",
+                                        ],
+                                        locations: ["gym", "home"],
+                                        sets: cEx.sets,
+                                        reps: cEx.reps,
+                                        restSeconds: 60,
+                                      })
+                                    }
+                                    style={{ padding: 6 }}
+                                  >
+                                    <Text style={styles.addIcon}>+</Text>
+                                  </TouchableOpacity>
+                                ) : (
+                                  <Text
+                                    style={{
+                                      color: COLORS.primary,
+                                      fontSize: 11,
+                                      fontWeight: "700",
+                                    }}
+                                  >
+                                    ADDED
+                                  </Text>
+                                )}
+                              </View>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    )}
+
+                    <Text
+                      style={[
+                        styles.statLabel,
+                        { marginBottom: 8, fontSize: 11 },
+                      ]}
+                    >
+                      SYSTEM EXERCISES
+                    </Text>
+                    {standardLibrary
                       .filter((exercise) =>
                         exercise.locations.includes(location),
                       )
@@ -686,8 +1377,19 @@ export default function WorkoutsScreen() {
                 ) : null}
 
                 {currentDay.exercises.map((exercise, index) => {
-                  const key = `${currentDay.id}:${exercise.id}`;
-                  const isDone = completed.includes(key);
+                  const isDone = isExerciseDoneForDay(
+                    currentDay,
+                    exercise,
+                    activeDay,
+                  );
+                  const isSyncing = syncingExerciseIds.includes(exercise.id);
+                  const isCustom = exercise.id.startsWith("custom-");
+                  const customId = isCustom
+                    ? exercise.id.replace("custom-", "")
+                    : null;
+                  const customItem = customId
+                    ? customExercises.find((c) => c._id === customId)
+                    : null;
 
                   return (
                     <View
@@ -695,6 +1397,7 @@ export default function WorkoutsScreen() {
                       style={[
                         styles.exerciseCard,
                         isDone && styles.exerciseCardDone,
+                        isCustom && { borderColor: COLORS.primaryBorder },
                       ]}
                     >
                       <View style={styles.exerciseTop}>
@@ -705,26 +1408,82 @@ export default function WorkoutsScreen() {
                         </View>
 
                         <View style={{ flex: 1 }}>
-                          <Text style={styles.exerciseName}>
-                            {exercise.name}
-                          </Text>
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              gap: 6,
+                            }}
+                          >
+                            <Text style={styles.exerciseName}>
+                              {exercise.name}
+                            </Text>
+                            {isCustom && (
+                              <View style={styles.customBadge}>
+                                <Text style={styles.customBadgeText}>
+                                  CUSTOM
+                                </Text>
+                              </View>
+                            )}
+                          </View>
                           <Text style={styles.mutedText}>
                             {exercise.muscle}
                           </Text>
                         </View>
 
+                        {isCustom && customItem && (
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              marginRight: 4,
+                            }}
+                          >
+                            <TouchableOpacity
+                              onPress={() =>
+                                handleEditCustomExercise(customItem)
+                              }
+                              style={{ padding: 6 }}
+                              accessibilityLabel={`Edit ${exercise.name}`}
+                            >
+                              <Pencil size={15} color={COLORS.textSecondary} />
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() =>
+                                handleDeleteCustomExercise(
+                                  customItem._id,
+                                  customItem.name,
+                                )
+                              }
+                              style={{ padding: 6 }}
+                              accessibilityLabel={`Delete ${exercise.name}`}
+                            >
+                              <Trash2 size={15} color={COLORS.danger} />
+                            </TouchableOpacity>
+                          </View>
+                        )}
+
                         <Pressable
-                          onPress={() => toggleExercise(exercise.id)}
+                          onPress={() => void toggleExercise(exercise.id)}
+                          disabled={isSyncing || isCompletingSession}
                           style={[
                             styles.checkbox,
                             isDone && styles.checkboxDone,
+                            isSyncing && { opacity: 0.6 },
                           ]}
                           accessibilityRole="checkbox"
                           accessibilityState={{ checked: isDone }}
                         >
-                          <Text style={styles.checkmark}>
-                            {isDone ? "✓" : ""}
-                          </Text>
+                          {isSyncing ? (
+                            <ActivityIndicator
+                              size="small"
+                              color={COLORS.primary}
+                            />
+                          ) : (
+                            <Text style={styles.checkmark}>
+                              {isDone ? "✓" : ""}
+                            </Text>
+                          )}
                         </Pressable>
                       </View>
 
@@ -794,7 +1553,8 @@ export default function WorkoutsScreen() {
                   <View style={styles.emptyCard}>
                     <Text style={styles.emptyTitle}>No exercises yet</Text>
                     <Text style={styles.mutedText}>
-                      Tap + ADD to choose exercises for this day.
+                      Tap + MY EXERCISE or + LIBRARY to add exercises for this
+                      day.
                     </Text>
                   </View>
                 ) : null}
@@ -806,7 +1566,7 @@ export default function WorkoutsScreen() {
               onPress={() => {
                 Alert.alert(
                   "Regenerate plan?",
-                  "This will replace your current plan and reset exercise completion.",
+                  "This will update your workout plan recommendations while keeping your workout history intact.",
                   [
                     { text: "Cancel", style: "cancel" },
                     { text: "Regenerate", onPress: generatePlan },
@@ -821,8 +1581,6 @@ export default function WorkoutsScreen() {
               style={styles.textButton}
               onPress={() => {
                 setPlan(null);
-                setCompleted([]);
-                setActiveDay(0);
                 setShowLibrary(false);
               }}
             >
@@ -835,9 +1593,139 @@ export default function WorkoutsScreen() {
           TRAIN SMART. STAY CONSISTENT. GET STRONGER.
         </Text>
       </ScrollView>
+
+      <Modal
+        visible={showCustomModal}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setShowCustomModal(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.modalOverlay}
+        >
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                {editingCustomId ? "Edit Custom Exercise" : "Add My Exercise"}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setShowCustomModal(false)}
+                style={{ padding: 4 }}
+              >
+                <Text style={styles.modalCloseText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Text style={styles.fieldLabel}>EXERCISE NAME *</Text>
+              <TextInput
+                style={styles.textInput}
+                placeholder="e.g. Incline Dumbbell Press"
+                placeholderTextColor={COLORS.textSecondary}
+                value={customName}
+                onChangeText={setCustomName}
+              />
+
+              <Text style={styles.fieldLabel}>MUSCLE GROUP / CATEGORY</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ marginBottom: 14 }}
+              >
+                {[
+                  "Chest",
+                  "Back",
+                  "Legs",
+                  "Shoulders",
+                  "Arms",
+                  "Core",
+                  "Full Body",
+                ].map((m) => (
+                  <TouchableOpacity
+                    key={m}
+                    onPress={() => setCustomMuscle(m)}
+                    style={[
+                      styles.muscleChip,
+                      customMuscle === m && styles.muscleChipActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.muscleChipText,
+                        customMuscle === m && styles.muscleChipTextActive,
+                      ]}
+                    >
+                      {m}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              <View style={{ flexDirection: "row", gap: 12, marginBottom: 12 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.fieldLabel}>SETS *</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    keyboardType="numeric"
+                    placeholder="3"
+                    placeholderTextColor={COLORS.textSecondary}
+                    value={customSets}
+                    onChangeText={setCustomSets}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.fieldLabel}>REPS *</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    keyboardType="numeric"
+                    placeholder="10"
+                    placeholderTextColor={COLORS.textSecondary}
+                    value={customReps}
+                    onChangeText={setCustomReps}
+                  />
+                </View>
+              </View>
+
+              <Text style={styles.fieldLabel}>
+                ESTIMATED DURATION (SECONDS)
+              </Text>
+              <TextInput
+                style={styles.textInput}
+                keyboardType="numeric"
+                placeholder="e.g. 60 (optional)"
+                placeholderTextColor={COLORS.textSecondary}
+                value={customDurationSec}
+                onChangeText={setCustomDurationSec}
+              />
+
+              <TouchableOpacity
+                style={[
+                  styles.primaryButton,
+                  { marginHorizontal: 0, marginTop: 18, marginBottom: 10 },
+                ]}
+                onPress={() => void handleSaveCustomExercise()}
+                disabled={isSavingCustom}
+              >
+                {isSavingCustom ? (
+                  <ActivityIndicator size="small" color={COLORS.background} />
+                ) : (
+                  <Text style={styles.primaryButtonText}>
+                    {editingCustomId ? "UPDATE EXERCISE" : "SAVE MY EXERCISE"}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -1134,6 +2022,19 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
+  customAddBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 10,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primaryMuted,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+  },
+  customAddBtnText: {
+    color: COLORS.primary,
+    fontSize: 10,
+    fontWeight: "900",
+  },
   addButton: {
     paddingHorizontal: 15,
     paddingVertical: 10,
@@ -1155,11 +2056,27 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
   },
+  libraryHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 12,
+  },
   libraryTitle: {
     color: COLORS.primary,
     fontSize: 13,
     fontWeight: "800",
-    marginBottom: 8,
+  },
+  libraryAddCustomBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.primary,
+  },
+  libraryAddCustomBtnText: {
+    color: COLORS.background,
+    fontSize: 10,
+    fontWeight: "900",
   },
   libraryItem: {
     flexDirection: "row",
@@ -1167,6 +2084,27 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
+  },
+  customLibraryItem: {
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+    backgroundColor: COLORS.primaryMuted,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: 10,
+    marginBottom: 6,
+  },
+  customBadge: {
+    backgroundColor: COLORS.primaryMuted,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+  },
+  customBadgeText: {
+    color: COLORS.primary,
+    fontSize: 9,
+    fontWeight: "900",
   },
   addIcon: {
     color: COLORS.primary,
@@ -1322,5 +2260,75 @@ const styles = StyleSheet.create({
     letterSpacing: 1.1,
     marginTop: 23,
     marginHorizontal: SPACING.lg,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.75)",
+    justifyContent: "flex-end",
+  },
+  modalContent: {
+    backgroundColor: COLORS.surface,
+    borderTopLeftRadius: RADIUS.lg,
+    borderTopRightRadius: RADIUS.lg,
+    padding: SPACING.lg,
+    maxHeight: "85%",
+    borderTopWidth: 1,
+    borderColor: COLORS.border,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: SPACING.md,
+  },
+  modalTitle: {
+    color: COLORS.text,
+    fontSize: 18,
+    fontWeight: "900",
+    letterSpacing: -0.3,
+  },
+  modalCloseText: {
+    color: COLORS.textSecondary,
+    fontSize: 18,
+    fontWeight: "700",
+  },
+  fieldLabel: {
+    color: COLORS.textSecondary,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1,
+    marginBottom: 6,
+    marginTop: 6,
+  },
+  textInput: {
+    backgroundColor: COLORS.surfaceElevated,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: COLORS.text,
+    fontSize: 14,
+  },
+  muscleChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginRight: 8,
+  },
+  muscleChipActive: {
+    borderColor: COLORS.primary,
+    backgroundColor: COLORS.primaryMuted,
+  },
+  muscleChipText: {
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  muscleChipTextActive: {
+    color: COLORS.primary,
   },
 });

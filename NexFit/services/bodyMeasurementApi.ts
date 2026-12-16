@@ -1,5 +1,4 @@
-
-import { getApiBaseUrl } from "./apiConfig";
+import { ApiError, authorizedFetch } from "./apiHttp";
 
 export interface BodyMeasurement {
   _id: string;
@@ -10,6 +9,8 @@ export interface BodyMeasurement {
   waistCm?: number;
   chestCm?: number;
   hipsCm?: number;
+  armsCm?: number;
+  thighsCm?: number;
   notes?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -22,6 +23,8 @@ export interface CreateBodyMeasurementInput {
   waistCm?: number;
   chestCm?: number;
   hipsCm?: number;
+  armsCm?: number;
+  thighsCm?: number;
   notes?: string;
 }
 
@@ -30,13 +33,16 @@ export type UpdateBodyMeasurementInput = Partial<CreateBodyMeasurementInput>;
 interface BodyMeasurementApiResponse {
   success: boolean;
   message?: string;
-  data?: BodyMeasurement | BodyMeasurement[] | {
-    measurements?: BodyMeasurement[];
-    measurement?: BodyMeasurement;
-    total?: number;
-    page?: number;
-    limit?: number;
-  };
+  data?:
+    | BodyMeasurement
+    | BodyMeasurement[]
+    | {
+        measurements?: BodyMeasurement[];
+        measurement?: BodyMeasurement;
+        total?: number;
+        page?: number;
+        limit?: number;
+      };
   measurement?: BodyMeasurement;
   measurements?: BodyMeasurement[];
 }
@@ -44,22 +50,16 @@ interface BodyMeasurementApiResponse {
 async function request<T>(
   endpoint: string,
   token: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
 ): Promise<T> {
-  const response = await fetch(`${getApiBaseUrl()}${endpoint}`, {
-    ...options,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
-  });
-
+  const response = await authorizedFetch(endpoint, token, options);
   const result = await response.json().catch(() => ({}));
 
   if (!response.ok || result.success === false) {
-    throw new Error(
-      result.message || "Body measurement API request failed"
+    throw new ApiError(
+      result.message || "Body measurement API request failed",
+      response.status,
+      result,
     );
   }
 
@@ -69,7 +69,7 @@ async function request<T>(
 /** Save a new body measurement. */
 export async function createBodyMeasurement(
   token: string,
-  input: CreateBodyMeasurementInput
+  input: CreateBodyMeasurementInput,
 ): Promise<BodyMeasurement> {
   const result = await request<BodyMeasurementApiResponse>(
     "/body-measurements",
@@ -77,18 +77,22 @@ export async function createBodyMeasurement(
     {
       method: "POST",
       body: JSON.stringify(input),
-    }
+    },
   );
 
   const measurement =
     result.measurement ??
-    (result.data && !Array.isArray(result.data) &&
+    (result.data &&
+    !Array.isArray(result.data) &&
     "weightKg" in result.data
       ? result.data
       : null);
 
   if (!measurement) {
-    throw new Error("Measurement was saved, but no measurement was returned");
+    throw new ApiError(
+      "Measurement was saved, but no measurement was returned",
+      500,
+    );
   }
 
   return measurement;
@@ -98,7 +102,7 @@ export async function createBodyMeasurement(
 export async function fetchBodyMeasurements(
   token: string,
   limit = 30,
-  page = 1
+  page = 1,
 ): Promise<BodyMeasurementApiResponse> {
   const query = new URLSearchParams({
     limit: String(limit),
@@ -107,17 +111,17 @@ export async function fetchBodyMeasurements(
 
   return request<BodyMeasurementApiResponse>(
     `/body-measurements?${query.toString()}`,
-    token
+    token,
   );
 }
 
 /** Fetch the latest body measurement. */
 export async function fetchLatestBodyMeasurement(
-  token: string
+  token: string,
 ): Promise<BodyMeasurement | null> {
   const result = await request<BodyMeasurementApiResponse>(
     "/body-measurements/latest",
-    token
+    token,
   );
 
   if (result.measurement) return result.measurement;
@@ -137,7 +141,7 @@ export async function fetchLatestBodyMeasurement(
 export async function updateBodyMeasurement(
   token: string,
   measurementId: string,
-  updates: UpdateBodyMeasurementInput
+  updates: UpdateBodyMeasurementInput,
 ): Promise<BodyMeasurement | null> {
   const result = await request<BodyMeasurementApiResponse>(
     `/body-measurements/${encodeURIComponent(measurementId)}`,
@@ -145,7 +149,7 @@ export async function updateBodyMeasurement(
     {
       method: "PATCH",
       body: JSON.stringify(updates),
-    }
+    },
   );
 
   if (result.measurement) return result.measurement;
@@ -164,11 +168,11 @@ export async function updateBodyMeasurement(
 /** Delete a measurement by ID. */
 export async function deleteBodyMeasurement(
   token: string,
-  measurementId: string
+  measurementId: string,
 ): Promise<void> {
   await request<BodyMeasurementApiResponse>(
     `/body-measurements/${encodeURIComponent(measurementId)}`,
     token,
-    { method: "DELETE" }
+    { method: "DELETE" },
   );
 }

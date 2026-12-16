@@ -6,7 +6,7 @@ import {
   Lock,
   Mail,
 } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -30,7 +30,13 @@ const MUTED = COLORS.textSecondary;
 const WHITE = COLORS.secondary;
 
 export default function LoginScreen() {
-  const { signIn } = useAuth();
+  const { signIn, isAuthenticated, isInitializing } = useAuth();
+
+  useEffect(() => {
+    if (!isInitializing && isAuthenticated) {
+      router.replace("/(tabs)");
+    }
+  }, [isInitializing, isAuthenticated]);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -86,7 +92,7 @@ export default function LoginScreen() {
         return;
       }
 
-      signIn(accessToken, user);
+      await signIn(accessToken, user);
       router.replace("/(tabs)");
     } catch (err) {
       setError(

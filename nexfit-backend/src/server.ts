@@ -16,11 +16,40 @@ import bodyMeasurementRoutes from "./routes/bodyMeasurementRoutes";
 import achievementRoutes from "./routes/achievementRoutes";
 import dashboardRoutes from "./routes/dashboardRoutes";
 import workoutHistoryRoutes from "./routes/workoutHistoryRoutes";
+import historyRoutes from "./routes/historyRoutes";
+import userRoutes from "./routes/userRoutes";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
 
-app.use(cors());
+const allowedOrigins = (process.env.CORS_ORIGINS || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Native mobile apps, health checks, and server-to-server calls have no Origin header
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+
+      if (allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+
+      if (process.env.NODE_ENV !== "production" && allowedOrigins.length === 0) {
+        callback(null, true);
+        return;
+      }
+
+      callback(null, false);
+    },
+  })
+);
 app.use(express.json());
 
 app.get("/", (_req, res) => {
@@ -54,6 +83,8 @@ app.use("/api/body-measurements", bodyMeasurementRoutes);
 app.use("/api/achievements", achievementRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/workout-history", workoutHistoryRoutes);
+app.use("/api/history", historyRoutes);
+app.use("/api/users", userRoutes);
 
 async function startServer(): Promise<void> {
   try {

@@ -14,7 +14,7 @@ import { FeatureIcon } from "../../components/FeatureIcon";
 import { NexFitLogo } from "../../components/NexFitLogo";
 import { COLORS, SPACING, RADIUS, TYPOGRAPHY } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
-import { getApiBaseUrl } from "../../services/apiConfig";
+import { fetchDashboard } from "../../services/dashboardApi";
 
 type DashboardData = {
   caloriesConsumed: number;
@@ -52,32 +52,11 @@ const DEFAULT_DASHBOARD: DashboardData = {
   activeDays: [],
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function readNumber(
-  source: Record<string, unknown>,
-  keys: string[],
-  fallback: number,
-): number {
-  for (const key of keys) {
-    const value = source[key];
-
-    if (typeof value === "number" && Number.isFinite(value)) {
-      return value;
-    }
-
-    if (
-      typeof value === "string" &&
-      value.trim() !== "" &&
-      Number.isFinite(Number(value))
-    ) {
-      return Number(value);
-    }
-  }
-
-  return fallback;
+function getLocalDateKey(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function ProgressBar({
@@ -125,94 +104,43 @@ export default function HomeScreen() {
     setDashboardError("");
 
     try {
-      const response = await fetch(`${getApiBaseUrl()}/dashboard`, {
-        method: "GET",
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${accessToken}`,
-        },
-      });
+      const apiData = await fetchDashboard(accessToken, getLocalDateKey());
 
-      const result: unknown = await response.json().catch(() => null);
+      const activeDays = (apiData.weeklyActivity ?? [])
+        .filter((item) => item.sessions > 0)
+        .map((item) => (new Date(`${item.date}T00:00:00`).getDay() + 6) % 7);
 
-      if (!response.ok) {
-        const message =
-          isRecord(result) && typeof result.message === "string"
-            ? result.message
-            : `Dashboard request failed (${response.status})`;
-        throw new Error(message);
+      let streakDays = 0;
+      const reversedWeek = [...(apiData.weeklyActivity ?? [])].reverse();
+      for (const day of reversedWeek) {
+        if (day.sessions > 0) {
+          streakDays += 1;
+        } else if (streakDays > 0) {
+          break;
+        }
       }
 
-      const payloadCandidate = isRecord(result)
-        ? (result.data ?? result.dashboard ?? result.result ?? result)
-        : null;
-
-      if (!isRecord(payloadCandidate)) {
-        throw new Error("Invalid dashboard response.");
-      }
-
-      const payload = payloadCandidate;
-      const weight = readNumber(
-        payload,
-        ["bodyWeight", "weight", "latestWeight"],
-        -1,
-      );
+      const latestWeight = apiData.body?.latestMeasurement?.weightKg;
 
       setDashboard({
-        caloriesConsumed: readNumber(
-          payload,
-          ["caloriesConsumed", "consumedCalories", "calories"],
-          0,
-        ),
-        calorieGoal: readNumber(
-          payload,
-          ["calorieGoal", "dailyCalorieGoal", "targetCalories"],
-          2000,
-        ),
-        proteinConsumed: readNumber(payload, ["proteinConsumed", "protein"], 0),
-        proteinGoal: readNumber(payload, ["proteinGoal", "targetProtein"], 150),
-        carbsConsumed: readNumber(
-          payload,
-          ["carbsConsumed", "carbs", "carbohydrates"],
-          0,
-        ),
-        carbsGoal: readNumber(
-          payload,
-          ["carbsGoal", "targetCarbs", "targetCarbohydrates"],
-          220,
-        ),
-        fatsConsumed: readNumber(payload, ["fatsConsumed", "fats", "fat"], 0),
-        fatsGoal: readNumber(
-          payload,
-          ["fatsGoal", "targetFats", "targetFat"],
-          65,
-        ),
-        waterLitres: readNumber(
-          payload,
-          ["waterLitres", "waterIntakeLitres", "waterIntake"],
-          0,
-        ),
-        waterGoalLitres: readNumber(
-          payload,
-          ["waterGoalLitres", "waterGoal", "targetWater"],
-          2.5,
-        ),
-        bodyWeight: weight >= 0 ? weight : null,
-        streakDays: readNumber(payload, ["streakDays", "streak"], 0),
-        completedExercises: readNumber(
-          payload,
-          ["completedExercises", "exercisesCompleted"],
-          0,
-        ),
-        totalExercises: Math.max(
-          1,
-          readNumber(payload, ["totalExercises", "exerciseCount"], 6),
-        ),
-        activeDays: Array.isArray(payload.activeDays)
-          ? payload.activeDays.filter(
-              (day): day is number => typeof day === "number",
-            )
-          : [],
+        caloriesConsumed: apiData.nutrition?.consumed?.calories ?? 0,
+        calorieGoal: apiData.nutrition?.targets?.calories ?? 2000,
+        proteinConsumed: apiData.nutrition?.consumed?.protein ?? 0,
+        proteinGoal: apiData.nutrition?.targets?.protein ?? 150,
+        carbsConsumed: apiData.nutrition?.consumed?.carbs ?? 0,
+        carbsGoal: apiData.nutrition?.targets?.carbs ?? 220,
+        fatsConsumed: apiData.nutrition?.consumed?.fats ?? 0,
+        fatsGoal: apiData.nutrition?.targets?.fats ?? 65,
+        waterLitres: (apiData.hydration?.consumedMl ?? 0) / 1000,
+        waterGoalLitres: (apiData.hydration?.targetMl ?? 2500) / 1000,
+        bodyWeight:
+          typeof latestWeight === "number" && Number.isFinite(latestWeight)
+            ? latestWeight
+            : null,
+        streakDays,
+        completedExercises: apiData.workout?.completedSets ?? 0,
+        totalExercises: Math.max(6, apiData.workout?.completedSets ?? 6),
+        activeDays: [...new Set(activeDays)],
       });
     } catch (error) {
       setDashboardError(

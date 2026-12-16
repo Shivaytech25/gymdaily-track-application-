@@ -1,21 +1,31 @@
 import { useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import {
+  AlertCircle,
   Calendar,
+  Eye,
+  EyeOff,
   HelpCircle,
   Info,
   Lock,
   LogOut,
   Target,
+  Trash2,
   Utensils,
 } from "lucide-react-native";
 
@@ -23,6 +33,7 @@ import { FeatureIcon } from "../../components/FeatureIcon";
 import { NexFitLogo } from "../../components/NexFitLogo";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
+import { deleteAccount } from "../../services/authApi";
 
 type SettingRowProps = {
   title: string;
@@ -62,11 +73,16 @@ function SettingRow({
 }
 
 export default function ProfileScreen() {
-  const { user, signOut } = useAuth();
+  const { user, accessToken, signOut } = useAuth();
 
   const [notifications, setNotifications] = useState(true);
   const [reminders, setReminders] = useState(true);
   const [units, setUnits] = useState<"kg" | "lb">("kg");
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [showDeletePassword, setShowDeletePassword] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   const showComingSoon = (feature: string) => {
     Alert.alert(
@@ -79,6 +95,53 @@ export default function ProfileScreen() {
   const handleSignOut = () => {
     signOut();
     router.replace("/login");
+  };
+
+  const openDeleteModal = () => {
+    setDeletePassword("");
+    setShowDeletePassword(false);
+    setDeleteError("");
+    setDeleteModalVisible(true);
+  };
+
+  const closeDeleteModal = () => {
+    if (isDeletingAccount) return;
+    setDeletePassword("");
+    setDeleteError("");
+    setDeleteModalVisible(false);
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (!accessToken) {
+      setDeleteError("Your session has expired. Please sign in again.");
+      return;
+    }
+
+    if (!deletePassword) {
+      setDeleteError("Enter your current password to confirm deletion.");
+      return;
+    }
+
+    try {
+      setIsDeletingAccount(true);
+      setDeleteError("");
+
+      const message = await deleteAccount(accessToken, deletePassword);
+
+      setDeletePassword("");
+      setDeleteModalVisible(false);
+      signOut();
+      router.replace("/login");
+      Alert.alert("Account deleted", message);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error
+          ? err.message
+          : "Unable to delete your account right now. Please try again.",
+      );
+    } finally {
+      setIsDeletingAccount(false);
+    }
   };
 
   const displayName = user?.name || "NexFit Member";
@@ -283,8 +346,8 @@ export default function ProfileScreen() {
         <SettingRow
           icon={<Lock size={19} color={COLORS.primary} />}
           title="Privacy & data"
-          subtitle="Manage your personal information"
-          onPress={() => showComingSoon("Privacy & data")}
+          subtitle="Account deletion policy & instructions"
+          onPress={() => router.push("/delete-account" as Href)}
         />
 
         <View style={styles.separator} />
@@ -308,6 +371,16 @@ export default function ProfileScreen() {
         <View style={styles.separator} />
 
         <SettingRow
+          icon={<Trash2 size={19} color={COLORS.danger} />}
+          title="Delete account"
+          subtitle="Permanently delete your account and all data"
+          danger
+          onPress={openDeleteModal}
+        />
+
+        <View style={styles.separator} />
+
+        <SettingRow
           icon={<LogOut size={19} color={COLORS.danger} />}
           title="Sign out"
           subtitle="Sign out of your account"
@@ -323,6 +396,129 @@ export default function ProfileScreen() {
       <Text style={styles.footerText}>BUILT FOR YOUR NEXT LEVEL.</Text>
 
       <View style={{ height: SPACING.xxl }} />
+
+      <Modal
+        visible={deleteModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={closeDeleteModal}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeaderRow}>
+              <View style={styles.modalDangerBadge}>
+                <Trash2 size={20} color={COLORS.danger} />
+              </View>
+              <View style={styles.modalHeaderText}>
+                <Text style={styles.modalEyebrow}>PERMANENT ACTION</Text>
+                <Text style={styles.modalTitle}>Delete NexFit account?</Text>
+              </View>
+            </View>
+
+            <Text style={styles.modalDescription}>
+              This will permanently delete{" "}
+              <Text style={styles.modalAccountEmail}>{displayEmail}</Text> and
+              cannot be undone. Once deleted, you will not be able to recover
+              your account or sign back in.
+            </Text>
+
+            <View style={styles.modalListBox}>
+              <Text style={styles.modalListTitle}>
+                DATA PERMANENTLY ERASED:
+              </Text>
+              <Text style={styles.modalListItem}>
+                &bull; Profile, email address, and fitness preferences
+              </Text>
+              <Text style={styles.modalListItem}>
+                &bull; Workout plans and logged workout sessions
+              </Text>
+              <Text style={styles.modalListItem}>
+                &bull; Nutrition, calories, and water intake logs
+              </Text>
+              <Text style={styles.modalListItem}>
+                &bull; Body weight, measurements, and achievements
+              </Text>
+            </View>
+
+            <Text style={styles.modalInputLabel}>
+              CONFIRM WITH CURRENT PASSWORD
+            </Text>
+            <View style={styles.modalInputWrap}>
+              <Lock size={17} color={COLORS.textSecondary} />
+              <TextInput
+                style={styles.modalInput}
+                placeholder="Enter your password"
+                placeholderTextColor={COLORS.textMuted}
+                value={deletePassword}
+                onChangeText={setDeletePassword}
+                secureTextEntry={!showDeletePassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!isDeletingAccount}
+                returnKeyType="done"
+                onSubmitEditing={() => void handleConfirmDeleteAccount()}
+              />
+              <Pressable
+                onPress={() => setShowDeletePassword((current) => !current)}
+                hitSlop={10}
+                disabled={isDeletingAccount}
+                accessibilityLabel={
+                  showDeletePassword ? "Hide password" : "Show password"
+                }
+              >
+                {showDeletePassword ? (
+                  <EyeOff size={18} color={COLORS.textSecondary} />
+                ) : (
+                  <Eye size={18} color={COLORS.textSecondary} />
+                )}
+              </Pressable>
+            </View>
+
+            {deleteError ? (
+              <View style={styles.modalErrorRow}>
+                <AlertCircle size={16} color={COLORS.danger} />
+                <Text style={styles.modalErrorText}>{deleteError}</Text>
+              </View>
+            ) : null}
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={[
+                  styles.modalCancelButton,
+                  isDeletingAccount && styles.modalButtonDisabled,
+                ]}
+                onPress={closeDeleteModal}
+                disabled={isDeletingAccount}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.modalDeleteButton,
+                  (isDeletingAccount || !deletePassword) &&
+                    styles.modalButtonDisabled,
+                ]}
+                onPress={() => void handleConfirmDeleteAccount()}
+                disabled={isDeletingAccount || !deletePassword}
+                activeOpacity={0.85}
+              >
+                {isDeletingAccount ? (
+                  <ActivityIndicator color={COLORS.white} />
+                ) : (
+                  <Text style={styles.modalDeleteText}>
+                    Permanently Delete
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </ScrollView>
   );
 }
@@ -605,5 +801,156 @@ const styles = StyleSheet.create({
     fontSize: 9,
     letterSpacing: 2,
     marginTop: 6,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(5, 10, 12, 0.82)",
+    justifyContent: "center",
+    padding: SPACING.lg,
+  },
+  modalCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.xl,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACING.xl,
+    maxWidth: 440,
+    width: "100%",
+    alignSelf: "center",
+  },
+  modalHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: SPACING.md,
+    marginBottom: SPACING.md,
+  },
+  modalDangerBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.dangerSurface,
+    borderWidth: 1,
+    borderColor: "#6E2B31",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalHeaderText: {
+    flex: 1,
+  },
+  modalEyebrow: {
+    color: COLORS.danger,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1.5,
+    marginBottom: 3,
+  },
+  modalTitle: {
+    color: COLORS.text,
+    fontSize: 20,
+    fontWeight: "800",
+  },
+  modalDescription: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    lineHeight: 20,
+    marginBottom: SPACING.md,
+  },
+  modalAccountEmail: {
+    color: COLORS.text,
+    fontWeight: "700",
+  },
+  modalListBox: {
+    backgroundColor: COLORS.surfaceElevated,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACING.md,
+    marginBottom: SPACING.lg,
+    gap: 5,
+  },
+  modalListTitle: {
+    color: COLORS.textSecondary,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+    marginBottom: 2,
+  },
+  modalListItem: {
+    color: COLORS.secondary,
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  modalInputLabel: {
+    color: COLORS.secondary,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+    marginBottom: 8,
+  },
+  modalInputWrap: {
+    minHeight: 50,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: SPACING.md,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  modalInput: {
+    flex: 1,
+    color: COLORS.text,
+    fontSize: 14,
+    paddingVertical: 12,
+  },
+  modalErrorRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    marginTop: SPACING.sm,
+  },
+  modalErrorText: {
+    flex: 1,
+    color: COLORS.danger,
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  modalActions: {
+    flexDirection: "row",
+    gap: SPACING.md,
+    marginTop: SPACING.xl,
+  },
+  modalCancelButton: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceElevated,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalCancelText: {
+    color: COLORS.text,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  modalDeleteButton: {
+    flex: 1.3,
+    minHeight: 46,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.danger,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: SPACING.md,
+  },
+  modalDeleteText: {
+    color: COLORS.white,
+    fontSize: 13,
+    fontWeight: "900",
+  },
+  modalButtonDisabled: {
+    opacity: 0.55,
   },
 });

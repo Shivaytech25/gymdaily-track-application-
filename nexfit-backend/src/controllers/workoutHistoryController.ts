@@ -50,7 +50,9 @@ export async function getWorkoutCalendar(req: Request, res: Response) {
       });
     }
 
-    const [year, monthNumber] = month.split("-").map(Number);
+    const parts = month.split("-").map(Number);
+    const year = parts[0] ?? 0;
+    const monthNumber = parts[1] ?? 1;
     const start = new Date(Date.UTC(year, monthNumber - 1, 1));
     const end = new Date(Date.UTC(year, monthNumber, 1));
 

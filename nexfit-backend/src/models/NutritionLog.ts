@@ -1,5 +1,5 @@
 
-import mongoose, { Document, Schema } from "mongoose";
+import mongoose, { Document, Model, Schema } from "mongoose";
 
 export interface IFoodItem {
   name: string;
@@ -22,7 +22,7 @@ export interface IMeal {
 export interface INutritionLog extends Document {
   userId: mongoose.Types.ObjectId;
   logDate: Date;
-  meals: IMeal[];
+  meals: mongoose.Types.DocumentArray<IMeal>;
   dailyTargets: {
     calories: number;
     protein: number;
@@ -81,5 +81,8 @@ const NutritionLogSchema = new Schema<INutritionLog>(
 
 NutritionLogSchema.index({ userId: 1, logDate: -1 }, { unique: true });
 
-export default mongoose.models.NutritionLog ||
+const NutritionLog: Model<INutritionLog> =
+  (mongoose.models.NutritionLog as Model<INutritionLog> | undefined) ??
   mongoose.model<INutritionLog>("NutritionLog", NutritionLogSchema);
+
+export default NutritionLog;

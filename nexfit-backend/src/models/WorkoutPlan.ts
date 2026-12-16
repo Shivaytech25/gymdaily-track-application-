@@ -1,5 +1,5 @@
 
-import mongoose, { Document, Schema } from "mongoose";
+import mongoose, { Document, Model, Schema } from "mongoose";
 
 export interface IWorkoutPlan extends Document {
   userId: mongoose.Types.ObjectId;
@@ -47,5 +47,8 @@ const WorkoutPlanSchema = new Schema<IWorkoutPlan>(
   }
 );
 
-export default mongoose.models.WorkoutPlan ||
+const WorkoutPlan: Model<IWorkoutPlan> =
+  (mongoose.models.WorkoutPlan as Model<IWorkoutPlan> | undefined) ??
   mongoose.model<IWorkoutPlan>("WorkoutPlan", WorkoutPlanSchema);
+
+export default WorkoutPlan;

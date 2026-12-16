@@ -1,5 +1,5 @@
 
-import mongoose, { Document, Schema } from "mongoose";
+import mongoose, { Document, Model, Schema } from "mongoose";
 
 export interface IWorkoutSet {
   setNumber: number;
@@ -133,8 +133,8 @@ WorkoutSessionSchema.index({
   workoutDate: -1,
 });
 
-export default mongoose.models.WorkoutSession ||
-  mongoose.model<IWorkoutSession>(
-    "WorkoutSession",
-    WorkoutSessionSchema
-  );
+const WorkoutSession: Model<IWorkoutSession> =
+  (mongoose.models.WorkoutSession as Model<IWorkoutSession> | undefined) ??
+  mongoose.model<IWorkoutSession>("WorkoutSession", WorkoutSessionSchema);
+
+export default WorkoutSession;

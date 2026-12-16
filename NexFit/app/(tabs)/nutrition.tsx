@@ -15,8 +15,18 @@ import { Plus, Utensils } from "lucide-react-native";
 
 import { FeatureIcon } from "../../components/FeatureIcon";
 import { COLORS, SPACING, RADIUS, TYPOGRAPHY } from "../../constants/theme";
-import { getApiBaseUrl } from "../../services/apiConfig";
 import { useAuth } from "../../context/AuthContext";
+import {
+  addNutritionMeal,
+  fetchNutritionLog,
+  type NutritionLog,
+} from "../../services/nutritionApi";
+import {
+  addWaterEntry,
+  deleteWaterEntry,
+  fetchWaterLog,
+  type WaterEntry,
+} from "../../services/waterApi";
 
 const MEALS = ["Breakfast", "Lunch", "Dinner", "Snacks"];
 const WATER_GOAL_ML = 2500;
@@ -32,32 +42,33 @@ type FoodEntry = {
   fats: number;
 };
 
-type RawFoodRecord = {
-  id?: string | number;
-  _id?: string | number;
-  name?: string;
-  foodName?: string;
-  meal?: string;
-  mealType?: string;
-  calories?: number | string;
-  protein?: number | string;
-  carbs?: number | string;
-  fats?: number | string;
-};
+function getLocalDateKey(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
-type ApiPayload = {
-  message?: string;
-  error?: string;
-  foods?: RawFoodRecord[];
-  entries?: RawFoodRecord[];
-  food?: RawFoodRecord;
-  entry?: RawFoodRecord;
-  data?: ApiPayload | RawFoodRecord[];
-  totalMl?: number;
-  waterIntake?: number;
-  amount?: number;
-  water?: number | { amount?: number; totalMl?: number };
-};
+function mapNutritionLogToFoods(log: NutritionLog | null): FoodEntry[] {
+  if (!log?.meals) return [];
+
+  const entries: FoodEntry[] = [];
+  for (const [mealIndex, meal] of log.meals.entries()) {
+    for (const [foodIndex, food] of (meal.foods ?? []).entries()) {
+      entries.push({
+        id: food._id ?? `${meal._id ?? meal.name}-${mealIndex}-${foodIndex}`,
+        name: food.name,
+        meal: meal.name,
+        calories: Number(food.calories ?? 0),
+        protein: Number(food.protein ?? 0),
+        carbs: Number(food.carbs ?? 0),
+        fats: Number(food.fats ?? 0),
+      });
+    }
+  }
+
+  return entries;
+}
 
 export default function NutritionScreen() {
   const { accessToken } = useAuth();
@@ -65,6 +76,7 @@ export default function NutritionScreen() {
   const [activeMeal, setActiveMeal] = useState("Breakfast");
   const [foods, setFoods] = useState<FoodEntry[]>([]);
   const [waterMl, setWaterMl] = useState(0);
+  const [waterEntries, setWaterEntries] = useState<WaterEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [savingFood, setSavingFood] = useState(false);
   const [savingWater, setSavingWater] = useState(false);
@@ -77,49 +89,11 @@ export default function NutritionScreen() {
   const [foodFats, setFoodFats] = useState("");
   const [showFoodForm, setShowFoodForm] = useState(false);
 
-  const request = useCallback(
-    async (path: string, options: RequestInit = {}): Promise<ApiPayload> => {
-      if (!accessToken) {
-        throw new Error("Please log in to access nutrition tracking.");
-      }
-
-      const response = await fetch(`${getApiBaseUrl()}${path}`, {
-        ...options,
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-          ...options.headers,
-        },
-      });
-
-      const text = await response.text();
-      let result: ApiPayload = {};
-
-      if (text) {
-        try {
-          result = JSON.parse(text) as ApiPayload;
-        } catch {
-          throw new Error("Server returned an invalid response.");
-        }
-      }
-
-      if (!response.ok) {
-        throw new Error(
-          result.message ||
-            result.error ||
-            `Request failed (${response.status})`,
-        );
-      }
-
-      return result;
-    },
-    [accessToken],
-  );
-
   const loadNutrition = useCallback(async () => {
     if (!accessToken) {
       setFoods([]);
       setWaterMl(0);
+      setWaterEntries([]);
       setLoading(false);
       setError("Please log in to view your nutrition data.");
       return;
@@ -129,50 +103,15 @@ export default function NutritionScreen() {
     setError("");
 
     try {
-      const [nutritionResult, waterResult] = await Promise.all([
-        request("/nutrition"),
-        request("/water"),
+      const today = getLocalDateKey();
+      const [nutritionLog, waterLog] = await Promise.all([
+        fetchNutritionLog(accessToken, today),
+        fetchWaterLog(accessToken, today),
       ]);
 
-      const nutritionData: ApiPayload =
-        nutritionResult.data && !Array.isArray(nutritionResult.data)
-          ? nutritionResult.data
-          : nutritionResult;
-
-      const rawFoods: RawFoodRecord[] =
-        nutritionData.foods ??
-        nutritionData.entries ??
-        (Array.isArray(nutritionData.data)
-          ? nutritionData.data
-          : (nutritionData.data?.foods ?? nutritionData.data?.entries)) ??
-        [];
-
-      setFoods(
-        rawFoods.map((food, index) => ({
-          id: food.id ?? food._id ?? index,
-          name: food.name ?? food.foodName ?? "Food",
-          meal: food.meal ?? food.mealType ?? "Breakfast",
-          calories: Number(food.calories ?? 0),
-          protein: Number(food.protein ?? 0),
-          carbs: Number(food.carbs ?? 0),
-          fats: Number(food.fats ?? 0),
-        })),
-      );
-
-      const waterData: ApiPayload =
-        waterResult.data && !Array.isArray(waterResult.data)
-          ? waterResult.data
-          : waterResult;
-      const rawWater =
-        waterData.totalMl ??
-        waterData.waterIntake ??
-        waterData.amount ??
-        (typeof waterData.water === "object" && waterData.water !== null
-          ? (waterData.water.totalMl ?? waterData.water.amount)
-          : undefined) ??
-        (typeof waterData.water === "number" ? waterData.water : 0);
-
-      setWaterMl(Math.max(0, Number(rawWater) || 0));
+      setFoods(mapNutritionLogToFoods(nutritionLog));
+      setWaterEntries(waterLog?.entries ?? []);
+      setWaterMl(Math.max(0, Number(waterLog?.totalMl) || 0));
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to load nutrition data.",
@@ -180,7 +119,7 @@ export default function NutritionScreen() {
     } finally {
       setLoading(false);
     }
-  }, [accessToken, request]);
+  }, [accessToken]);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadNutrition());
@@ -195,6 +134,11 @@ export default function NutritionScreen() {
   const waterProgress = Math.min(100, (waterMl / WATER_GOAL_ML) * 100);
 
   async function addFood() {
+    if (!accessToken) {
+      Alert.alert("Login required", "Please log in to save food entries.");
+      return;
+    }
+
     const name = foodName.trim();
     const numericCalories = Number(foodCalories);
     const numericProtein = Number(foodProtein || 0);
@@ -222,39 +166,24 @@ export default function NutritionScreen() {
     setSavingFood(true);
 
     try {
-      const result = await request("/nutrition", {
-        method: "POST",
-        body: JSON.stringify({
-          name,
-          meal: activeMeal,
-          calories: numericCalories,
-          protein: numericProtein,
-          carbs: numericCarbs,
-          fats: numericFats,
-        }),
+      const today = getLocalDateKey();
+      const updatedLog = await addNutritionMeal(accessToken, today, {
+        name: activeMeal,
+        foods: [
+          {
+            name,
+            quantity: 1,
+            unit: "serving",
+            calories: numericCalories,
+            protein: numericProtein,
+            carbs: numericCarbs,
+            fats: numericFats,
+            fiber: 0,
+          },
+        ],
       });
 
-      const savedCandidate =
-        result.data && !Array.isArray(result.data)
-          ? (result.data as RawFoodRecord)
-          : (result.food ?? result.entry ?? (result as RawFoodRecord));
-
-      if (savedCandidate && (savedCandidate.id || savedCandidate._id)) {
-        const newFood: FoodEntry = {
-          id: savedCandidate.id ?? savedCandidate._id ?? Date.now(),
-          name: savedCandidate.name ?? savedCandidate.foodName ?? name,
-          meal: savedCandidate.meal ?? savedCandidate.mealType ?? activeMeal,
-          calories: Number(savedCandidate.calories ?? numericCalories),
-          protein: Number(savedCandidate.protein ?? numericProtein),
-          carbs: Number(savedCandidate.carbs ?? numericCarbs),
-          fats: Number(savedCandidate.fats ?? numericFats),
-        };
-
-        setFoods((current) => [...current, newFood]);
-      } else {
-        await loadNutrition();
-      }
-
+      setFoods(mapNutritionLogToFoods(updatedLog));
       setFoodName("");
       setFoodCalories("");
       setFoodProtein("");
@@ -272,24 +201,48 @@ export default function NutritionScreen() {
   }
 
   async function changeWater(amount: number) {
+    if (!accessToken) {
+      Alert.alert("Login required", "Please log in to update water intake.");
+      return;
+    }
+
     const nextAmount = Math.max(0, waterMl + amount);
 
     if (nextAmount === waterMl || savingWater) return;
 
     const previousAmount = waterMl;
+    const previousEntries = waterEntries;
     setWaterMl(nextAmount);
     setSavingWater(true);
 
     try {
-      await request("/water", {
-        method: "POST",
-        body: JSON.stringify({
-          amount: nextAmount,
-          totalMl: nextAmount,
-        }),
-      });
+      const today = getLocalDateKey();
+      let updatedLog = null;
+
+      if (amount > 0) {
+        updatedLog = await addWaterEntry(accessToken, today, amount);
+      } else {
+        const lastEntry = previousEntries[previousEntries.length - 1];
+        if (!lastEntry) {
+          setWaterMl(previousAmount);
+          return;
+        }
+
+        updatedLog = await deleteWaterEntry(accessToken, today, lastEntry._id);
+
+        const remainder = lastEntry.amountMl + amount;
+        if (remainder > 0) {
+          updatedLog = await addWaterEntry(accessToken, today, remainder);
+        }
+      }
+
+      if (updatedLog) {
+        setWaterEntries(updatedLog.entries ?? []);
+        setWaterMl(Math.max(0, Number(updatedLog.totalMl) || 0));
+      }
     } catch (err) {
       setWaterMl(previousAmount);
+      setWaterEntries(previousEntries);
       Alert.alert(
         "Could not update water",
         err instanceof Error ? err.message : "Please try again.",

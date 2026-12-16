@@ -1,5 +1,5 @@
 
-import mongoose, { Document, Schema } from "mongoose";
+import mongoose, { Document, Model, Schema } from "mongoose";
 
 export interface IWaterEntry {
   amountMl: number;
@@ -42,5 +42,8 @@ const WaterLogSchema = new Schema<IWaterLog>(
 
 WaterLogSchema.index({ userId: 1, logDate: -1 }, { unique: true });
 
-export default mongoose.models.WaterLog ||
+const WaterLog: Model<IWaterLog> =
+  (mongoose.models.WaterLog as Model<IWaterLog> | undefined) ??
   mongoose.model<IWaterLog>("WaterLog", WaterLogSchema);
+
+export default WaterLog;

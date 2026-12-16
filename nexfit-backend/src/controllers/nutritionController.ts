@@ -10,14 +10,17 @@ interface AuthRequest extends Request {
 const validDate = (value: unknown): value is string =>
   typeof value === "string" &&
   /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-  !Number.isNaN(Date.parse(`${value}T00:00:00`)) &&
-  new Date(`${value}T00:00:00`).toISOString().slice(0, 10) === value;
+  !Number.isNaN(Date.parse(`${value}T00:00:00.000Z`)) &&
+  new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) === value;
 
 const dateRange = (date: string) => {
-  const [year, month, day] = date.split("-").map(Number);
+  const parts = date.split("-").map(Number);
+  const year = parts[0] ?? 0;
+  const month = parts[1] ?? 1;
+  const day = parts[2] ?? 1;
   return {
-    start: new Date(year, month - 1, day),
-    end: new Date(year, month - 1, day + 1),
+    start: new Date(Date.UTC(year, month - 1, day)),
+    end: new Date(Date.UTC(year, month - 1, day + 1)),
   };
 };
 
@@ -266,7 +269,7 @@ export const updateNutritionMeal = async (
       return;
     }
 
-    if (!validDate(date) || !mongoose.isValidObjectId(mealId)) {
+    if (!validDate(date) || typeof mealId !== "string" || !mongoose.isValidObjectId(mealId)) {
       res.status(400).json({ success: false, message: "Invalid date or meal ID" });
       return;
     }
@@ -325,7 +328,7 @@ export const deleteNutritionMeal = async (
       return;
     }
 
-    if (!validDate(date) || !mongoose.isValidObjectId(mealId)) {
+    if (!validDate(date) || typeof mealId !== "string" || !mongoose.isValidObjectId(mealId)) {
       res.status(400).json({ success: false, message: "Invalid date or meal ID" });
       return;
     }

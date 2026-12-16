@@ -3,9 +3,11 @@ import { getApiBaseUrl } from "./apiConfig";
 
 export interface WorkoutHistorySession {
   _id: string;
+  workoutDate?: string;
   date?: string;
   startedAt?: string;
   completedAt?: string;
+  createdAt?: string;
   durationMinutes?: number;
   caloriesBurned?: number;
   exercises?: unknown[];

@@ -2,6 +2,7 @@
 import { getApiBaseUrl } from "./apiConfig";
 
 export interface NutritionFood {
+  _id?: string;
   name: string;
   quantity: number;
   unit: string;

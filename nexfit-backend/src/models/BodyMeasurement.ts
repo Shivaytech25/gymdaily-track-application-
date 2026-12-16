@@ -1,5 +1,5 @@
 
-import mongoose, { Document, Schema } from "mongoose";
+import mongoose, { Document, Model, Schema } from "mongoose";
 
 export interface IBodyMeasurement extends Document {
   userId: mongoose.Types.ObjectId;
@@ -35,8 +35,8 @@ const BodyMeasurementSchema = new Schema<IBodyMeasurement>(
 
 BodyMeasurementSchema.index({ userId: 1, measuredAt: -1 });
 
-export default mongoose.models.BodyMeasurement ||
-  mongoose.model<IBodyMeasurement>(
-    "BodyMeasurement",
-    BodyMeasurementSchema
-  );
+const BodyMeasurement: Model<IBodyMeasurement> =
+  (mongoose.models.BodyMeasurement as Model<IBodyMeasurement> | undefined) ??
+  mongoose.model<IBodyMeasurement>("BodyMeasurement", BodyMeasurementSchema);
+
+export default BodyMeasurement;

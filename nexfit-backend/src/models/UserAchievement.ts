@@ -1,5 +1,5 @@
 
-import mongoose, { Document, Schema } from "mongoose";
+import mongoose, { Document, Model, Schema } from "mongoose";
 
 export interface IUserAchievement extends Document {
   userId: mongoose.Types.ObjectId;
@@ -44,8 +44,8 @@ UserAchievementSchema.index(
   { unique: true }
 );
 
-export default mongoose.models.UserAchievement ||
-  mongoose.model<IUserAchievement>(
-    "UserAchievement",
-    UserAchievementSchema
-  );
+const UserAchievement: Model<IUserAchievement> =
+  (mongoose.models.UserAchievement as Model<IUserAchievement> | undefined) ??
+  mongoose.model<IUserAchievement>("UserAchievement", UserAchievementSchema);
+
+export default UserAchievement;

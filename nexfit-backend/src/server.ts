@@ -5,6 +5,7 @@ import cors from "cors";
 import mongoose from "mongoose";
 
 import { connectDatabase } from "./config/database";
+import { DELETE_ACCOUNT_HTML } from "./views/deleteAccountPage";
 
 import authRoutes from "./routes/authRoutes";
 import workoutRoutes from "./routes/workoutRoutes";
@@ -28,6 +29,10 @@ app.get("/", (_req, res) => {
     message: "Welcome to NexFit API!",
     version: "1.0.0",
   });
+});
+
+app.get("/delete-account", (_req, res) => {
+  res.status(200).type("html").send(DELETE_ACCOUNT_HTML);
 });
 
 app.get("/api/health", (_req, res) => {

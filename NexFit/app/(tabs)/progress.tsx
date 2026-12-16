@@ -13,8 +13,18 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { FeatureIcon } from "../../components/FeatureIcon";
 import { COLORS, SPACING, RADIUS, TYPOGRAPHY } from "../../constants/theme";
-import { getApiBaseUrl } from "../../services/apiConfig";
 import { useAuth } from "../../context/AuthContext";
+import {
+  createBodyMeasurement,
+  fetchLatestBodyMeasurement,
+  updateBodyMeasurement,
+  type BodyMeasurement,
+  type CreateBodyMeasurementInput,
+} from "../../services/bodyMeasurementApi";
+import {
+  fetchWorkoutHistory,
+  type WorkoutHistorySession,
+} from "../../services/workoutHistoryApi";
 
 const measurements = [
   { label: "Chest", placeholder: "e.g. 98" },
@@ -23,83 +33,61 @@ const measurements = [
   { label: "Thighs", placeholder: "e.g. 55" },
 ];
 
-type MeasurementValues = {
-  Chest?: number | string;
-  chest?: number | string;
-  Waist?: number | string;
-  waist?: number | string;
-  Arms?: number | string;
-  arms?: number | string;
-  Thighs?: number | string;
-  thighs?: number | string;
+type ProgressNotesMetadata = {
+  goalWeight?: number | null;
+  armsCm?: number | null;
+  thighsCm?: number | null;
 };
 
-type ProgressRecord = {
-  currentWeight?: number | string | null;
-  goalWeight?: number | string | null;
-  measurements?: MeasurementValues;
-};
+function getLocalDateKey(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
-type HistoryItem = {
-  completed?: boolean;
-  completedAt?: string;
-  date?: string;
-  createdAt?: string;
-};
+function parseProgressNotes(notes?: string): ProgressNotesMetadata {
+  if (!notes) return {};
 
-type ProgressApiResponse = {
-  message?: string;
-  error?: string;
-  data?: ProgressRecord | HistoryItem[];
-  progress?: ProgressRecord;
-  history?: HistoryItem[];
-  currentWeight?: number | string | null;
-  goalWeight?: number | string | null;
-  measurements?: MeasurementValues;
-};
-
-async function parseResponse(response: Response): Promise<ProgressApiResponse> {
-  const text = await response.text();
-  let data: ProgressApiResponse = {};
-
-  if (text) {
-    try {
-      data = JSON.parse(text) as ProgressApiResponse;
-    } catch {
-      throw new Error("Invalid response from server.");
+  try {
+    const parsed = JSON.parse(notes) as ProgressNotesMetadata;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed;
     }
+  } catch {
+    // Plain-text notes from earlier entries are safely ignored.
   }
 
-  if (!response.ok) {
-    throw new Error(
-      data.message || data.error || `API error: ${response.status}`,
-    );
-  }
+  return {};
+}
 
-  return data;
+function extractHistoryItems(
+  result: Awaited<ReturnType<typeof fetchWorkoutHistory>>,
+): WorkoutHistorySession[] {
+  if (Array.isArray(result.data)) return result.data;
+  if (result.data && Array.isArray(result.data.sessions)) {
+    return result.data.sessions;
+  }
+  if (Array.isArray(result.sessions)) return result.sessions;
+  return [];
 }
 
 export default function ProgressScreen() {
-  const { accessToken } = useAuth();
+  const { user, accessToken } = useAuth();
 
   const [weight, setWeight] = useState("");
   const [goalWeight, setGoalWeight] = useState("");
   const [savedWeight, setSavedWeight] = useState("");
   const [savedGoal, setSavedGoal] = useState("");
   const [values, setValues] = useState<Record<string, string>>({});
+  const [latestMeasurement, setLatestMeasurement] =
+    useState<BodyMeasurement | null>(null);
   const [activeDates, setActiveDates] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const headers = useCallback(
-    () => ({
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-    }),
-    [accessToken],
-  );
+  const userTargetWeight = user?.targetWeightKg;
 
   const loadProgress = useCallback(async () => {
     if (!accessToken) {
@@ -112,56 +100,39 @@ export default function ProgressScreen() {
     setError("");
 
     try {
-      const apiBaseUrl = getApiBaseUrl();
+      const [latest, historyResult] = await Promise.all([
+        fetchLatestBodyMeasurement(accessToken),
+        fetchWorkoutHistory(accessToken),
+      ]);
 
-      // LIVE API: GET /body-measurements
-      const response = await fetch(`${apiBaseUrl}/body-measurements`, {
-        headers: headers(),
-      });
+      setLatestMeasurement(latest);
 
-      const result = await parseResponse(response);
-      const record: ProgressRecord =
-        (result.data && !Array.isArray(result.data) ? result.data : undefined) ??
-        result.progress ??
-        result;
-
+      const meta = parseProgressNotes(latest?.notes);
       const current =
-        record.currentWeight != null ? String(record.currentWeight) : "";
-      const goal = record.goalWeight != null ? String(record.goalWeight) : "";
+        latest?.weightKg != null ? String(latest.weightKg) : "";
+      const goalValue = meta.goalWeight ?? userTargetWeight ?? null;
+      const goal = goalValue != null ? String(goalValue) : "";
 
       setWeight(current);
       setGoalWeight(goal);
       setSavedWeight(current);
       setSavedGoal(goal);
 
-      const body = record.measurements ?? {};
-
       setValues({
-        Chest: String(body.Chest ?? body.chest ?? ""),
-        Waist: String(body.Waist ?? body.waist ?? ""),
-        Arms: String(body.Arms ?? body.arms ?? ""),
-        Thighs: String(body.Thighs ?? body.thighs ?? ""),
+        Chest: latest?.chestCm != null ? String(latest.chestCm) : "",
+        Waist: latest?.waistCm != null ? String(latest.waistCm) : "",
+        Arms: meta.armsCm != null ? String(meta.armsCm) : "",
+        Thighs: meta.thighsCm != null ? String(meta.thighsCm) : "",
       });
 
-      // LIVE API: GET /workout-history
-      const historyResponse = await fetch(`${apiBaseUrl}/workout-history`, {
-        headers: headers(),
-      });
-
-      const historyResult = await parseResponse(historyResponse);
-      const history: HistoryItem[] = Array.isArray(historyResult)
-        ? historyResult
-        : Array.isArray(historyResult.data)
-          ? historyResult.data
-          : (historyResult.history ?? []);
-
+      const history = extractHistoryItems(historyResult);
       const dates = history
-        .filter((item) => item.completed !== false)
         .map((item) => {
-          const date = item.completedAt ?? item.date ?? item.createdAt;
-          if (!date) return null;
+          const rawDate =
+            item.workoutDate ?? item.completedAt ?? item.date ?? item.createdAt;
+          if (!rawDate) return null;
 
-          const parsed = new Date(date);
+          const parsed = new Date(rawDate);
           return Number.isNaN(parsed.getTime()) ? null : parsed.toDateString();
         })
         .filter((value): value is string => value !== null);
@@ -176,7 +147,7 @@ export default function ProgressScreen() {
     } finally {
       setLoading(false);
     }
-  }, [accessToken, headers]);
+  }, [accessToken, userTargetWeight]);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadProgress());
@@ -191,17 +162,20 @@ export default function ProgressScreen() {
     const current = Number(weight);
     const goal = Number(goalWeight);
 
-    if (!weight.trim() || !Number.isFinite(current) || current <= 0) {
-      Alert.alert("Invalid weight", "Enter a valid current weight.");
+    if (!weight.trim() || !Number.isFinite(current) || current <= 0 || current > 500) {
+      Alert.alert(
+        "Invalid weight",
+        "Enter a valid current weight between 0 and 500 kg.",
+      );
       return;
     }
 
-    if (goalWeight.trim() && (!Number.isFinite(goal) || goal <= 0)) {
+    if (goalWeight.trim() && (!Number.isFinite(goal) || goal <= 0 || goal > 500)) {
       Alert.alert("Invalid target", "Enter a valid target weight.");
       return;
     }
 
-    const bodyMeasurements: Record<string, number> = {};
+    const parsedValues: Record<string, number> = {};
 
     for (const item of measurements) {
       const value = values[item.label]?.trim();
@@ -218,25 +192,57 @@ export default function ProgressScreen() {
         return;
       }
 
-      bodyMeasurements[item.label] = numberValue;
+      parsedValues[item.label] = numberValue;
     }
+
+    const notesMetadata: ProgressNotesMetadata = {
+      ...(goalWeight.trim() ? { goalWeight: goal } : {}),
+      ...(parsedValues.Arms !== undefined ? { armsCm: parsedValues.Arms } : {}),
+      ...(parsedValues.Thighs !== undefined
+        ? { thighsCm: parsedValues.Thighs }
+        : {}),
+    };
+
+    const payload: CreateBodyMeasurementInput = {
+      weightKg: current,
+      ...(parsedValues.Chest !== undefined
+        ? { chestCm: parsedValues.Chest }
+        : {}),
+      ...(parsedValues.Waist !== undefined
+        ? { waistCm: parsedValues.Waist }
+        : {}),
+      ...(Object.keys(notesMetadata).length > 0
+        ? { notes: JSON.stringify(notesMetadata) }
+        : {}),
+    };
 
     setSaving(true);
     setError("");
 
     try {
-      // LIVE API: PUT /body-measurements
-      const response = await fetch(`${getApiBaseUrl()}/body-measurements`, {
-        method: "PUT",
-        headers: headers(),
-        body: JSON.stringify({
-          currentWeight: current,
-          goalWeight: goalWeight.trim() ? goal : null,
-          measurements: bodyMeasurements,
-        }),
-      });
+      const todayKey = getLocalDateKey();
+      const latestDayKey = latestMeasurement?.measuredAt
+        ? getLocalDateKey(new Date(latestMeasurement.measuredAt))
+        : null;
 
-      await parseResponse(response);
+      let savedRecord: BodyMeasurement | null = null;
+
+      if (latestMeasurement && latestDayKey === todayKey) {
+        savedRecord = await updateBodyMeasurement(
+          accessToken,
+          latestMeasurement._id,
+          payload,
+        );
+      } else {
+        savedRecord = await createBodyMeasurement(accessToken, {
+          ...payload,
+          measuredAt: new Date().toISOString(),
+        });
+      }
+
+      if (savedRecord) {
+        setLatestMeasurement(savedRecord);
+      }
 
       setSavedWeight(String(current));
       setSavedGoal(goalWeight.trim() ? String(goal) : "");
@@ -247,10 +253,7 @@ export default function ProgressScreen() {
         err instanceof Error ? err.message : "Unable to save progress.";
 
       setError(message);
-      Alert.alert(
-        "Save failed",
-        `${message}\n\nCheck that PUT /body-measurements exists in your backend and accepts this request format.`,
-      );
+      Alert.alert("Save failed", message);
     } finally {
       setSaving(false);
     }

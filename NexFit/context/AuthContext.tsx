@@ -15,6 +15,9 @@ export interface AuthUser {
   experienceLevel: string;
   workoutDaysPerWeek: number;
   dietPreference: string;
+  heightCm?: number;
+  currentWeightKg?: number;
+  targetWeightKg?: number;
 }
 
 interface AuthContextValue {

@@ -13,7 +13,7 @@ export interface WaterLog {
   logDate: string;
   entries: WaterEntry[];
   dailyTargetMl: number;
-  totalConsumedMl: number;
+  totalMl: number;
   remainingMl: number;
   progressPercentage: number;
 }
@@ -40,7 +40,7 @@ async function request<T>(
     },
   });
 
-  const result = await response.json();
+  const result = await response.json().catch(() => ({}));
 
   if (!response.ok || result.success === false) {
     throw new Error(result.message || "Water API request failed");

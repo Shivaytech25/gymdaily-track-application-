@@ -76,7 +76,7 @@ async function request<T>(
     },
   });
 
-  const result = await response.json();
+  const result = await response.json().catch(() => ({}));
 
   if (!response.ok || result.success === false) {
     throw new Error(result.message || "Failed to fetch dashboard");

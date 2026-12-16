@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { FeatureIcon } from "../../components/FeatureIcon";
 import { COLORS, SPACING, RADIUS, TYPOGRAPHY } from "../../constants/theme";
 import { getApiBaseUrl } from "../../services/apiConfig";
 import { useAuth } from "../../context/AuthContext";
@@ -300,10 +301,15 @@ export default function ProgressScreen() {
         )}
 
         <View style={styles.heroCard}>
-          <Text style={styles.cardLabel}>CURRENT BODY WEIGHT</Text>
-          <View style={styles.weightRow}>
-            <Text style={styles.weightValue}>{savedWeight || "—"}</Text>
-            <Text style={styles.weightUnit}>kg</Text>
+          <View style={styles.heroTopRow}>
+            <View>
+              <Text style={styles.cardLabel}>CURRENT BODY WEIGHT</Text>
+              <View style={styles.weightRow}>
+                <Text style={styles.weightValue}>{savedWeight || "—"}</Text>
+                <Text style={styles.weightUnit}>kg</Text>
+              </View>
+            </View>
+            <FeatureIcon name="weight" size={24} containerSize={42} />
           </View>
 
           <View style={styles.divider} />
@@ -403,8 +409,13 @@ export default function ProgressScreen() {
         </View>
 
         <View style={styles.weekCard}>
-          <Text style={styles.weekValue}>{weekCount} / 7</Text>
-          <Text style={styles.weekDescription}>active days logged</Text>
+          <View style={styles.heroTopRow}>
+            <View>
+              <Text style={styles.weekValue}>{weekCount} / 7</Text>
+              <Text style={styles.weekDescription}>active days logged</Text>
+            </View>
+            <FeatureIcon name="progress" size={22} containerSize={40} />
+          </View>
 
           <View style={styles.weekDays}>
             {week.map((date, index) => {
@@ -492,7 +503,7 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
   },
   errorText: {
-    color: "#FF8A8A",
+    color: COLORS.danger,
     fontSize: 12,
     lineHeight: 18,
     textAlign: "center",
@@ -512,6 +523,11 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     padding: SPACING.xl,
     marginBottom: SPACING.xxl,
+  },
+  heroTopRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
   },
   cardLabel: {
     color: COLORS.textSecondary,

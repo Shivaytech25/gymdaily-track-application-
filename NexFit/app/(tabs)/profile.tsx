@@ -9,14 +9,25 @@ import {
   View,
 } from "react-native";
 import { router } from "expo-router";
+import {
+  Calendar,
+  HelpCircle,
+  Info,
+  Lock,
+  LogOut,
+  Target,
+  Utensils,
+} from "lucide-react-native";
 
+import { FeatureIcon } from "../../components/FeatureIcon";
+import { NexFitLogo } from "../../components/NexFitLogo";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 
 type SettingRowProps = {
   title: string;
   subtitle: string;
-  icon: string;
+  icon: React.ReactNode;
   onPress?: () => void;
   danger?: boolean;
 };
@@ -35,7 +46,7 @@ function SettingRow({
       onPress={onPress}
     >
       <View style={[styles.settingIcon, danger && styles.dangerIcon]}>
-        <Text style={styles.settingIconText}>{icon}</Text>
+        {icon}
       </View>
 
       <View style={styles.settingText}>
@@ -136,7 +147,7 @@ export default function ProfileScreen() {
 
       <View style={styles.card}>
         <SettingRow
-          icon="🎯"
+          icon={<Target size={19} color={COLORS.primary} />}
           title="Fitness goals"
           subtitle="Strength, muscle gain, fat loss"
           onPress={() => showComingSoon("Fitness goals")}
@@ -145,7 +156,7 @@ export default function ProfileScreen() {
         <View style={styles.separator} />
 
         <SettingRow
-          icon="🏋️"
+          icon={<FeatureIcon name="workout" size={20} bare />}
           title="Training experience"
           subtitle="Set your experience level"
           onPress={() => showComingSoon("Training experience")}
@@ -154,7 +165,7 @@ export default function ProfileScreen() {
         <View style={styles.separator} />
 
         <SettingRow
-          icon="📅"
+          icon={<Calendar size={19} color={COLORS.primary} />}
           title="Workout schedule"
           subtitle="Choose your training days"
           onPress={() => showComingSoon("Workout schedule")}
@@ -163,14 +174,19 @@ export default function ProfileScreen() {
         <View style={styles.separator} />
 
         <SettingRow
-          icon="🥗"
+          icon={<Utensils size={19} color={COLORS.primary} />}
           title="Diet preferences"
           subtitle="Vegetarian, non-vegetarian, other"
           onPress={() => showComingSoon("Diet preferences")}
         />
       </View>
 
-      <Text style={styles.sectionHeading}>APP PREFERENCES</Text>
+      <View style={styles.sectionHeaderRow}>
+        <Text style={[styles.sectionHeading, styles.sectionHeadingInline]}>
+          APP PREFERENCES
+        </Text>
+        <FeatureIcon name="settings" size={16} containerSize={26} />
+      </View>
 
       <View style={styles.card}>
         <View style={styles.preferenceRow}>
@@ -265,7 +281,7 @@ export default function ProfileScreen() {
 
       <View style={styles.card}>
         <SettingRow
-          icon="🔒"
+          icon={<Lock size={19} color={COLORS.primary} />}
           title="Privacy & data"
           subtitle="Manage your personal information"
           onPress={() => showComingSoon("Privacy & data")}
@@ -274,7 +290,7 @@ export default function ProfileScreen() {
         <View style={styles.separator} />
 
         <SettingRow
-          icon="❓"
+          icon={<HelpCircle size={19} color={COLORS.primary} />}
           title="Help & support"
           subtitle="Get help with NexFit"
           onPress={() => showComingSoon("Help & support")}
@@ -283,7 +299,7 @@ export default function ProfileScreen() {
         <View style={styles.separator} />
 
         <SettingRow
-          icon="ℹ️"
+          icon={<Info size={19} color={COLORS.primary} />}
           title="About NexFit"
           subtitle="Version 1.0.0"
           onPress={() => showComingSoon("About NexFit")}
@@ -292,7 +308,7 @@ export default function ProfileScreen() {
         <View style={styles.separator} />
 
         <SettingRow
-          icon="↪"
+          icon={<LogOut size={19} color={COLORS.danger} />}
           title="Sign out"
           subtitle="Sign out of your account"
           danger
@@ -300,7 +316,10 @@ export default function ProfileScreen() {
         />
       </View>
 
-      <Text style={styles.footerBrand}>NEXFIT</Text>
+      <View style={styles.footerLogoWrap}>
+        <NexFitLogo variant="emblem" size={28} />
+        <Text style={styles.footerBrand}>NEXFIT</Text>
+      </View>
       <Text style={styles.footerText}>BUILT FOR YOUR NEXT LEVEL.</Text>
 
       <View style={{ height: SPACING.xxl }} />
@@ -491,10 +510,22 @@ const styles = StyleSheet.create({
     marginRight: SPACING.md,
   },
   dangerIcon: {
-    backgroundColor: "#321D1D",
+    backgroundColor: COLORS.dangerSurface,
   },
-  settingIconText: {
-    fontSize: 18,
+  sectionHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: SPACING.md,
+  },
+  sectionHeadingInline: {
+    marginBottom: 0,
+  },
+  footerLogoWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
   },
   settingText: {
     flex: 1,

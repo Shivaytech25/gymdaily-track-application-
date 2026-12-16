@@ -2,6 +2,7 @@ import React, { Component, type ErrorInfo, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../constants/theme";
+import { NexFitLogo } from "./NexFitLogo";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -43,6 +44,7 @@ export class ErrorBoundary extends Component<
       return (
         <View style={styles.container}>
           <View style={styles.card}>
+            <NexFitLogo variant="emblem" size={32} withContainer />
             <Text style={styles.eyebrow}>NEXFIT RECOVERY</Text>
             <Text style={styles.title}>Something went wrong</Text>
             <Text style={styles.message}>{this.state.errorMessage}</Text>

@@ -10,6 +10,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { FeatureIcon } from "../../components/FeatureIcon";
+import { NexFitLogo } from "../../components/NexFitLogo";
 import { COLORS, SPACING, RADIUS, TYPOGRAPHY } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import { getApiBaseUrl } from "../../services/apiConfig";
@@ -315,9 +317,12 @@ export default function HomeScreen() {
             </Text>
           </View>
 
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>N</Text>
-          </View>
+          <NexFitLogo
+            variant="emblem"
+            size={30}
+            withContainer
+            style={styles.brandBadge}
+          />
         </View>
 
         {dashboardError ? (
@@ -476,7 +481,7 @@ export default function HomeScreen() {
 
           <View style={styles.macroRow}>
             <View style={styles.macroItem}>
-              <View style={[styles.macroDot, { backgroundColor: "#C6FF3D" }]} />
+              <View style={[styles.macroDot, { backgroundColor: COLORS.primary }]} />
               <Text style={styles.macroLabel}>Protein</Text>
               <Text style={styles.macroValue}>
                 {Math.round(dashboard.proteinConsumed)} /{" "}
@@ -486,23 +491,23 @@ export default function HomeScreen() {
             </View>
 
             <View style={styles.macroItem}>
-              <View style={[styles.macroDot, { backgroundColor: "#65B8FF" }]} />
+              <View style={[styles.macroDot, { backgroundColor: COLORS.accentBlue }]} />
               <Text style={styles.macroLabel}>Carbs</Text>
               <Text style={styles.macroValue}>
                 {Math.round(dashboard.carbsConsumed)} /{" "}
                 {Math.round(dashboard.carbsGoal)} g
               </Text>
-              <ProgressBar progress={carbsProgress} color="#65B8FF" />
+              <ProgressBar progress={carbsProgress} color={COLORS.accentBlue} />
             </View>
 
             <View style={styles.macroItem}>
-              <View style={[styles.macroDot, { backgroundColor: "#FFAD66" }]} />
+              <View style={[styles.macroDot, { backgroundColor: COLORS.accentAmber }]} />
               <Text style={styles.macroLabel}>Fats</Text>
               <Text style={styles.macroValue}>
                 {Math.round(dashboard.fatsConsumed)} /{" "}
                 {Math.round(dashboard.fatsGoal)} g
               </Text>
-              <ProgressBar progress={fatsProgress} color="#FFAD66" />
+              <ProgressBar progress={fatsProgress} color={COLORS.accentAmber} />
             </View>
           </View>
         </View>
@@ -513,7 +518,7 @@ export default function HomeScreen() {
 
         <View style={styles.essentialsRow}>
           <View style={styles.essentialCard}>
-            <Text style={styles.essentialIcon}>💧</Text>
+            <FeatureIcon name="water" size={22} containerSize={38} style={styles.essentialIcon} />
             <Text style={styles.cardLabel}>Water intake</Text>
             <Text style={styles.essentialValue}>
               {dashboard.waterLitres.toFixed(1)} L
@@ -525,7 +530,7 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.essentialCard}>
-            <Text style={styles.essentialIcon}>⚖️</Text>
+            <FeatureIcon name="weight" size={22} containerSize={38} style={styles.essentialIcon} />
             <Text style={styles.cardLabel}>Body weight</Text>
             <Text style={styles.essentialValue}>
               {dashboard.bodyWeight != null
@@ -633,18 +638,8 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: -0.8,
   },
-  avatar: {
-    width: 46,
-    height: 46,
+  brandBadge: {
     borderRadius: RADIUS.full,
-    backgroundColor: COLORS.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarText: {
-    color: COLORS.background,
-    fontSize: 20,
-    fontWeight: "900",
   },
   heroCard: {
     backgroundColor: COLORS.surfaceElevated,
@@ -679,13 +674,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#29351D",
+    backgroundColor: COLORS.primaryMuted,
     borderRadius: RADIUS.full,
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
   runningBadge: {
-    backgroundColor: "#23452E",
+    backgroundColor: COLORS.successSurface,
   },
   liveDot: {
     width: 6,
@@ -921,7 +916,6 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   essentialIcon: {
-    fontSize: 21,
     marginBottom: 14,
   },
   essentialValue: {

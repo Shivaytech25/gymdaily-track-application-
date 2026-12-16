@@ -1,6 +1,5 @@
 import { router } from "expo-router";
 import {
-  Activity,
   AlertCircle,
   ArrowLeft,
   Eye,
@@ -21,14 +20,16 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { getApiBaseUrl } from "../services/apiConfig";
+import { NexFitLogo } from "../components/NexFitLogo";
+import { COLORS } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
+import { getApiBaseUrl } from "../services/apiConfig";
 
-const LIME = "#C6FF4D";
-const BACKGROUND = "#0B0D0B";
-const SURFACE = "#151815";
-const MUTED = "#858B82";
-const WHITE = "#F5F7F2";
+const LIME = COLORS.primary;
+const BACKGROUND = COLORS.background;
+const SURFACE = COLORS.surface;
+const MUTED = COLORS.textSecondary;
+const WHITE = COLORS.secondary;
 
 export default function RegisterScreen() {
   const { signIn } = useAuth();
@@ -137,9 +138,12 @@ export default function RegisterScreen() {
           <Text style={styles.backText}>Back to login</Text>
         </Pressable>
 
-        <View style={styles.logo}>
-          <Activity size={30} color={LIME} strokeWidth={2.5} />
-        </View>
+        <NexFitLogo
+          variant="emblem"
+          size={48}
+          withContainer
+          style={styles.logo}
+        />
 
         <Text style={styles.brand}>
           NEX<Text style={styles.brandAccent}>FIT</Text>
@@ -162,7 +166,7 @@ export default function RegisterScreen() {
             <TextInput
               style={styles.input}
               placeholder="Enter your full name"
-              placeholderTextColor="#62675F"
+              placeholderTextColor={COLORS.textMuted}
               value={name}
               onChangeText={setName}
               autoCapitalize="words"
@@ -180,7 +184,7 @@ export default function RegisterScreen() {
             <TextInput
               style={styles.input}
               placeholder="you@example.com"
-              placeholderTextColor="#62675F"
+              placeholderTextColor={COLORS.textMuted}
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
@@ -200,7 +204,7 @@ export default function RegisterScreen() {
             <TextInput
               style={styles.input}
               placeholder="Minimum 8 characters"
-              placeholderTextColor="#62675F"
+              placeholderTextColor={COLORS.textMuted}
               value={password}
               onChangeText={setPassword}
               secureTextEntry={!showPassword}
@@ -232,7 +236,7 @@ export default function RegisterScreen() {
             <TextInput
               style={styles.input}
               placeholder="Re-enter your password"
-              placeholderTextColor="#62675F"
+              placeholderTextColor={COLORS.textMuted}
               value={confirmPassword}
               onChangeText={setConfirmPassword}
               secureTextEntry={!showPassword}
@@ -247,7 +251,7 @@ export default function RegisterScreen() {
 
           {error ? (
             <View style={styles.errorContainer}>
-              <AlertCircle size={17} color="#FF7777" />
+              <AlertCircle size={17} color={COLORS.danger} />
               <Text style={styles.errorText}>{error}</Text>
             </View>
           ) : null}
@@ -316,14 +320,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   logo: {
-    width: 62,
-    height: 62,
-    borderRadius: 20,
-    backgroundColor: "#1D2813",
-    borderWidth: 1,
-    borderColor: "#354A20",
-    alignItems: "center",
-    justifyContent: "center",
     alignSelf: "center",
     marginBottom: 17,
   },
@@ -364,7 +360,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   label: {
-    color: "#C1C6BC",
+    color: COLORS.secondary,
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 1.5,
@@ -375,7 +371,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: SURFACE,
     borderWidth: 1,
-    borderColor: "#292E28",
+    borderColor: COLORS.border,
     paddingHorizontal: 16,
     flexDirection: "row",
     alignItems: "center",
@@ -395,7 +391,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     flex: 1,
-    color: "#FF7777",
+    color: COLORS.danger,
     fontSize: 13,
     lineHeight: 19,
   },
@@ -447,13 +443,13 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   footerText: {
-    color: "#B5BAAF",
+    color: COLORS.textSecondary,
     fontSize: 9,
     letterSpacing: 1.2,
     textAlign: "center",
   },
   version: {
-    color: "#62675F",
+    color: COLORS.textMuted,
     fontSize: 10,
     letterSpacing: 1,
     marginTop: 12,

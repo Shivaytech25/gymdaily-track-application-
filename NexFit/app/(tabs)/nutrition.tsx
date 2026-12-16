@@ -11,7 +11,9 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Plus, Utensils } from "lucide-react-native";
 
+import { FeatureIcon } from "../../components/FeatureIcon";
 import { COLORS, SPACING, RADIUS, TYPOGRAPHY } from "../../constants/theme";
 import { getApiBaseUrl } from "../../services/apiConfig";
 import { useAuth } from "../../context/AuthContext";
@@ -339,9 +341,7 @@ export default function NutritionScreen() {
                     <Text style={styles.unit}>kcal</Text>
                   </View>
                 </View>
-                <View style={styles.calorieIcon}>
-                  <Text style={styles.iconText}>KCAL</Text>
-                </View>
+                <FeatureIcon name="calories" size={24} containerSize={42} />
               </View>
 
               <View style={styles.track}>
@@ -384,9 +384,14 @@ export default function NutritionScreen() {
                 name="Carbohydrates"
                 amount={carbs}
                 target={220}
-                color="#65B8FF"
+                color={COLORS.accentBlue}
               />
-              <MacroRow name="Fats" amount={fats} target={65} color="#FFAD66" />
+              <MacroRow
+                name="Fats"
+                amount={fats}
+                target={65}
+                color={COLORS.accentAmber}
+              />
             </View>
 
             <View style={styles.sectionHeader}>
@@ -433,7 +438,9 @@ export default function NutritionScreen() {
             <View style={styles.foodSection}>
               {mealFoods.length === 0 ? (
                 <View style={styles.emptyState}>
-                  <Text style={styles.emptyIcon}>＋</Text>
+                  <View style={styles.emptyIconWrap}>
+                    <Plus size={22} color={COLORS.primary} />
+                  </View>
                   <Text style={styles.emptyTitle}>Nothing logged yet</Text>
                   <Text style={styles.mutedText}>
                     Add food to track calories and macros for{" "}
@@ -444,7 +451,7 @@ export default function NutritionScreen() {
                 mealFoods.map((food) => (
                   <View key={food.id} style={styles.foodRow}>
                     <View style={styles.foodIcon}>
-                      <Text style={styles.iconText}>F</Text>
+                      <Utensils size={18} color={COLORS.primary} />
                     </View>
                     <View style={styles.foodInfo}>
                       <Text style={styles.foodName}>{food.name}</Text>
@@ -535,12 +542,17 @@ export default function NutritionScreen() {
             </View>
 
             <View style={styles.waterCard}>
-              <Text style={styles.label}>WATER INTAKE</Text>
-              <View style={styles.valueRow}>
-                <Text style={styles.waterValue}>
-                  {(waterMl / 1000).toFixed(2)}
-                </Text>
-                <Text style={styles.unit}>L</Text>
+              <View style={styles.cardHeader}>
+                <View>
+                  <Text style={styles.label}>WATER INTAKE</Text>
+                  <View style={styles.valueRow}>
+                    <Text style={styles.waterValue}>
+                      {(waterMl / 1000).toFixed(2)}
+                    </Text>
+                    <Text style={styles.unit}>L</Text>
+                  </View>
+                </View>
+                <FeatureIcon name="water" size={22} containerSize={40} />
               </View>
               <Text style={styles.mutedText}>
                 {waterMl.toLocaleString()} ml of{" "}
@@ -671,15 +683,6 @@ const styles = StyleSheet.create({
     letterSpacing: -1,
   },
   unit: { color: COLORS.textSecondary, fontSize: 13 },
-  calorieIcon: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  iconText: { color: COLORS.primary, fontSize: 10, fontWeight: "900" },
   track: {
     height: 8,
     backgroundColor: COLORS.surface,
@@ -758,16 +761,15 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.xxl,
   },
   emptyState: { alignItems: "center", paddingVertical: SPACING.xl, gap: 10 },
-  emptyIcon: {
-    color: COLORS.primary,
-    fontSize: 30,
+  emptyIconWrap: {
     backgroundColor: COLORS.surfaceElevated,
     width: 46,
     height: 46,
-    textAlign: "center",
-    textAlignVertical: "center",
     borderRadius: RADIUS.full,
-    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: "center",
+    justifyContent: "center",
   },
   emptyTitle: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
   foodRow: {
@@ -835,7 +837,7 @@ const styles = StyleSheet.create({
   waterValue: { color: COLORS.text, fontSize: 31, fontWeight: "900" },
   waterFill: {
     height: "100%",
-    backgroundColor: "#65B8FF",
+    backgroundColor: COLORS.accentBlue,
     borderRadius: RADIUS.full,
   },
   waterButtons: {
@@ -857,11 +859,11 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 45,
     borderRadius: RADIUS.md,
-    backgroundColor: "#203044",
+    backgroundColor: COLORS.accentBlueSurface,
     alignItems: "center",
     justifyContent: "center",
   },
-  waterAddText: { color: "#65B8FF", fontSize: 12, fontWeight: "800" },
+  waterAddText: { color: COLORS.accentBlue, fontSize: 12, fontWeight: "800" },
   loadingBox: {
     minHeight: 180,
     alignItems: "center",

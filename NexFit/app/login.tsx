@@ -1,6 +1,5 @@
 import { router } from "expo-router";
 import {
-  Activity,
   AlertCircle,
   Eye,
   EyeOff,
@@ -19,14 +18,16 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { getApiBaseUrl } from "../services/apiConfig";
+import { NexFitLogo } from "../components/NexFitLogo";
+import { BRAND, COLORS } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
+import { getApiBaseUrl } from "../services/apiConfig";
 
-const LIME = "#C6FF4D";
-const BACKGROUND = "#0B0D0B";
-const SURFACE = "#151815";
-const MUTED = "#858B82";
-const WHITE = "#F5F7F2";
+const LIME = COLORS.primary;
+const BACKGROUND = COLORS.background;
+const SURFACE = COLORS.surface;
+const MUTED = COLORS.textSecondary;
+const WHITE = COLORS.secondary;
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
@@ -108,15 +109,18 @@ export default function LoginScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.logo}>
-          <Activity size={30} color={LIME} strokeWidth={2.5} />
-        </View>
+        <NexFitLogo
+          variant="emblem"
+          size={48}
+          withContainer
+          style={styles.logo}
+        />
 
         <Text style={styles.brand}>
           NEX<Text style={styles.brandAccent}>FIT</Text>
         </Text>
 
-        <Text style={styles.tagline}>YOUR GOALS. YOUR DISCIPLINE.</Text>
+        <Text style={styles.tagline}>{BRAND.tagline}</Text>
 
         <View style={styles.headingContainer}>
           <Text style={styles.heading}>Welcome back.</Text>
@@ -134,7 +138,7 @@ export default function LoginScreen() {
             <TextInput
               style={styles.input}
               placeholder="you@example.com"
-              placeholderTextColor="#62675F"
+              placeholderTextColor={COLORS.textMuted}
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
@@ -155,7 +159,7 @@ export default function LoginScreen() {
             <TextInput
               style={styles.input}
               placeholder="Enter your password"
-              placeholderTextColor="#62675F"
+              placeholderTextColor={COLORS.textMuted}
               value={password}
               onChangeText={setPassword}
               secureTextEntry={!showPassword}
@@ -184,7 +188,7 @@ export default function LoginScreen() {
 
           {error ? (
             <View style={styles.errorContainer}>
-              <AlertCircle size={17} color="#FF7777" />
+              <AlertCircle size={17} color={COLORS.danger} />
               <Text style={styles.errorText}>{error}</Text>
             </View>
           ) : null}
@@ -245,14 +249,6 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
   },
   logo: {
-    width: 62,
-    height: 62,
-    borderRadius: 20,
-    backgroundColor: "#1D2813",
-    borderWidth: 1,
-    borderColor: "#354A20",
-    alignItems: "center",
-    justifyContent: "center",
     alignSelf: "center",
     marginBottom: 17,
   },
@@ -293,7 +289,7 @@ const styles = StyleSheet.create({
     gap: 13,
   },
   label: {
-    color: "#C1C6BC",
+    color: COLORS.secondary,
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 1.5,
@@ -304,7 +300,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: SURFACE,
     borderWidth: 1,
-    borderColor: "#292E28",
+    borderColor: COLORS.border,
     paddingHorizontal: 16,
     flexDirection: "row",
     alignItems: "center",
@@ -324,7 +320,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     flex: 1,
-    color: "#FF7777",
+    color: COLORS.danger,
     fontSize: 13,
     lineHeight: 19,
   },
@@ -376,13 +372,13 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   footerText: {
-    color: "#B5BAAF",
+    color: COLORS.textSecondary,
     fontSize: 10,
     letterSpacing: 1.5,
     textAlign: "center",
   },
   version: {
-    color: "#62675F",
+    color: COLORS.textMuted,
     fontSize: 10,
     letterSpacing: 1,
     marginTop: 12,

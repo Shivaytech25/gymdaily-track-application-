@@ -10,7 +10,9 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { SlidersHorizontal, Sparkles, Zap } from "lucide-react-native";
 
+import { FeatureIcon } from "../../components/FeatureIcon";
 import { COLORS, SPACING, RADIUS } from "../../constants/theme";
 import {
   Exercise,
@@ -437,7 +439,9 @@ export default function WorkoutsScreen() {
         {!plan ? (
           <>
             <View style={styles.banner}>
-              <Text style={styles.bannerEmoji}>⚡</Text>
+              <View style={styles.bannerIconWrap}>
+                <Zap size={20} color={COLORS.primary} />
+              </View>
               <View style={styles.bannerContent}>
                 <Text style={styles.bannerTitle}>Made for your goals</Text>
                 <Text style={styles.mutedText}>
@@ -482,7 +486,9 @@ export default function WorkoutsScreen() {
                   mode === "automatic" && styles.choiceActive,
                 ]}
               >
-                <Text style={styles.modeEmoji}>✨</Text>
+                <View style={styles.modeIconWrap}>
+                  <Sparkles size={19} color={COLORS.primary} />
+                </View>
                 <View style={styles.modeContent}>
                   <Text
                     style={[
@@ -515,7 +521,9 @@ export default function WorkoutsScreen() {
                   mode === "manual" && styles.choiceActive,
                 ]}
               >
-                <Text style={styles.modeEmoji}>⚙️</Text>
+                <View style={styles.modeIconWrap}>
+                  <SlidersHorizontal size={19} color={COLORS.primary} />
+                </View>
                 <View style={styles.modeContent}>
                   <Text
                     style={[
@@ -565,7 +573,7 @@ export default function WorkoutsScreen() {
                     {days} training days per week
                   </Text>
                 </View>
-                <Text style={styles.heroEmoji}>🏋️</Text>
+                <FeatureIcon name="workout" size={28} containerSize={48} style={styles.heroIconWrap} />
               </View>
 
               <View style={styles.progressTrack}>
@@ -881,7 +889,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary,
   },
   statusDotError: {
-    backgroundColor: "#FF7777",
+    backgroundColor: COLORS.danger,
   },
   saveStatusText: {
     color: COLORS.textSecondary,
@@ -897,8 +905,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  bannerEmoji: {
-    fontSize: 28,
+  bannerIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: "center",
+    justifyContent: "center",
     marginRight: 13,
   },
   bannerContent: {
@@ -1007,8 +1022,15 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     marginTop: 10,
   },
-  modeEmoji: {
-    fontSize: 23,
+  modeIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: "center",
+    justifyContent: "center",
     marginRight: 12,
   },
   modeContent: {
@@ -1026,13 +1048,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   primaryButtonText: {
-    color: "#101010",
+    color: COLORS.background,
     fontSize: 12,
     fontWeight: "900",
     letterSpacing: 0.8,
   },
   buttonArrow: {
-    color: "#101010",
+    color: COLORS.background,
     fontSize: 22,
     fontWeight: "800",
     marginLeft: 12,
@@ -1056,8 +1078,7 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     marginBottom: 5,
   },
-  heroEmoji: {
-    fontSize: 40,
+  heroIconWrap: {
     marginLeft: 10,
   },
   progressTrack: {
@@ -1202,7 +1223,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.primary,
   },
   checkmark: {
-    color: "#101010",
+    color: COLORS.background,
     fontSize: 17,
     fontWeight: "900",
   },
@@ -1253,7 +1274,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
   },
   removeButtonText: {
-    color: "#FF7777",
+    color: COLORS.danger,
     fontSize: 9,
     fontWeight: "900",
   },

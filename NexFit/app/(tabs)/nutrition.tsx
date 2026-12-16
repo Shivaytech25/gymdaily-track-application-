@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -11,9 +10,10 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { COLORS, SPACING, RADIUS, TYPOGRAPHY } from "../../constants/theme";
-import { API_BASE_URL } from "../../services/apiConfig";
+import { getApiBaseUrl } from "../../services/apiConfig";
 import { useAuth } from "../../context/AuthContext";
 
 const MEALS = ["Breakfast", "Lunch", "Dinner", "Snacks"];
@@ -30,11 +30,30 @@ type FoodEntry = {
   fats: number;
 };
 
-type NutritionResponse = {
-  foods?: FoodEntry[];
-  entries?: FoodEntry[];
-  data?: FoodEntry[] | { foods?: FoodEntry[]; entries?: FoodEntry[] };
+type RawFoodRecord = {
+  id?: string | number;
+  _id?: string | number;
+  name?: string;
+  foodName?: string;
+  meal?: string;
+  mealType?: string;
+  calories?: number | string;
+  protein?: number | string;
+  carbs?: number | string;
+  fats?: number | string;
+};
+
+type ApiPayload = {
+  message?: string;
+  error?: string;
+  foods?: RawFoodRecord[];
+  entries?: RawFoodRecord[];
+  food?: RawFoodRecord;
+  entry?: RawFoodRecord;
+  data?: ApiPayload | RawFoodRecord[];
+  totalMl?: number;
   waterIntake?: number;
+  amount?: number;
   water?: number | { amount?: number; totalMl?: number };
 };
 
@@ -57,12 +76,12 @@ export default function NutritionScreen() {
   const [showFoodForm, setShowFoodForm] = useState(false);
 
   const request = useCallback(
-    async (path: string, options: RequestInit = {}) => {
+    async (path: string, options: RequestInit = {}): Promise<ApiPayload> => {
       if (!accessToken) {
         throw new Error("Please log in to access nutrition tracking.");
       }
 
-      const response = await fetch(`${API_BASE_URL}${path}`, {
+      const response = await fetch(`${getApiBaseUrl()}${path}`, {
         ...options,
         headers: {
           "Content-Type": "application/json",
@@ -72,11 +91,11 @@ export default function NutritionScreen() {
       });
 
       const text = await response.text();
-      let result: any = {};
+      let result: ApiPayload = {};
 
       if (text) {
         try {
-          result = JSON.parse(text);
+          result = JSON.parse(text) as ApiPayload;
         } catch {
           throw new Error("Server returned an invalid response.");
         }
@@ -113,10 +132,12 @@ export default function NutritionScreen() {
         request("/water"),
       ]);
 
-      const nutritionData: NutritionResponse =
-        nutritionResult.data ?? nutritionResult;
+      const nutritionData: ApiPayload =
+        nutritionResult.data && !Array.isArray(nutritionResult.data)
+          ? nutritionResult.data
+          : nutritionResult;
 
-      const rawFoods =
+      const rawFoods: RawFoodRecord[] =
         nutritionData.foods ??
         nutritionData.entries ??
         (Array.isArray(nutritionData.data)
@@ -125,7 +146,7 @@ export default function NutritionScreen() {
         [];
 
       setFoods(
-        rawFoods.map((food: any, index: number) => ({
+        rawFoods.map((food, index) => ({
           id: food.id ?? food._id ?? index,
           name: food.name ?? food.foodName ?? "Food",
           meal: food.meal ?? food.mealType ?? "Breakfast",
@@ -136,13 +157,17 @@ export default function NutritionScreen() {
         })),
       );
 
-      const waterData = waterResult.data ?? waterResult;
+      const waterData: ApiPayload =
+        waterResult.data && !Array.isArray(waterResult.data)
+          ? waterResult.data
+          : waterResult;
       const rawWater =
         waterData.totalMl ??
         waterData.waterIntake ??
         waterData.amount ??
-        waterData.water?.totalMl ??
-        waterData.water?.amount ??
+        (typeof waterData.water === "object" && waterData.water !== null
+          ? (waterData.water.totalMl ?? waterData.water.amount)
+          : undefined) ??
         (typeof waterData.water === "number" ? waterData.water : 0);
 
       setWaterMl(Math.max(0, Number(rawWater) || 0));
@@ -156,7 +181,7 @@ export default function NutritionScreen() {
   }, [accessToken, request]);
 
   useEffect(() => {
-    loadNutrition();
+    void Promise.resolve().then(() => loadNutrition());
   }, [loadNutrition]);
 
   const calories = foods.reduce((sum, food) => sum + food.calories, 0);
@@ -207,17 +232,20 @@ export default function NutritionScreen() {
         }),
       });
 
-      const saved = result.data ?? result.food ?? result.entry ?? result;
+      const savedCandidate =
+        result.data && !Array.isArray(result.data)
+          ? (result.data as RawFoodRecord)
+          : (result.food ?? result.entry ?? (result as RawFoodRecord));
 
-      if (saved && (saved.id || saved._id)) {
+      if (savedCandidate && (savedCandidate.id || savedCandidate._id)) {
         const newFood: FoodEntry = {
-          id: saved.id ?? saved._id,
-          name: saved.name ?? saved.foodName ?? name,
-          meal: saved.meal ?? saved.mealType ?? activeMeal,
-          calories: Number(saved.calories ?? numericCalories),
-          protein: Number(saved.protein ?? numericProtein),
-          carbs: Number(saved.carbs ?? numericCarbs),
-          fats: Number(saved.fats ?? numericFats),
+          id: savedCandidate.id ?? savedCandidate._id ?? Date.now(),
+          name: savedCandidate.name ?? savedCandidate.foodName ?? name,
+          meal: savedCandidate.meal ?? savedCandidate.mealType ?? activeMeal,
+          calories: Number(savedCandidate.calories ?? numericCalories),
+          protein: Number(savedCandidate.protein ?? numericProtein),
+          carbs: Number(savedCandidate.carbs ?? numericCarbs),
+          fats: Number(savedCandidate.fats ?? numericFats),
         };
 
         setFoods((current) => [...current, newFood]);
@@ -270,8 +298,8 @@ export default function NutritionScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
+    <SafeAreaView style={styles.safeArea} edges={["top"]}>
+      <StatusBar barStyle="light-content" />
 
       <ScrollView
         contentContainerStyle={styles.container}

@@ -1,5 +1,5 @@
 
-import { API_BASE_URL } from "./apiConfig";
+import { getApiBaseUrl } from "./apiConfig";
 
 export type AchievementCategory =
   | "workout"
@@ -43,7 +43,7 @@ async function request<T>(
   endpoint: string,
   token: string
 ): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+  const response = await fetch(`${getApiBaseUrl()}${endpoint}`, {
     method: "GET",
     headers: {
       Authorization: `Bearer ${token}`,

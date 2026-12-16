@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  SafeAreaView,
+  ActivityIndicator,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -8,10 +8,11 @@ import {
   View,
   TouchableOpacity,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { COLORS, SPACING, RADIUS, TYPOGRAPHY } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
-import { API_BASE_URL } from "../../services/apiConfig";
+import { getApiBaseUrl } from "../../services/apiConfig";
 
 type DashboardData = {
   caloriesConsumed: number;
@@ -49,13 +50,17 @@ const DEFAULT_DASHBOARD: DashboardData = {
   activeDays: [],
 };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function readNumber(
-  source: Record<string, any>,
+  source: Record<string, unknown>,
   keys: string[],
   fallback: number,
 ): number {
   for (const key of keys) {
-    const value = source?.[key];
+    const value = source[key];
 
     if (typeof value === "number" && Number.isFinite(value)) {
       return value;
@@ -118,7 +123,7 @@ export default function HomeScreen() {
     setDashboardError("");
 
     try {
-      const response = await fetch(`${API_BASE_URL}/dashboard`, {
+      const response = await fetch(`${getApiBaseUrl()}/dashboard`, {
         method: "GET",
         headers: {
           Accept: "application/json",
@@ -126,19 +131,25 @@ export default function HomeScreen() {
         },
       });
 
+      const result: unknown = await response.json().catch(() => null);
+
       if (!response.ok) {
-        throw new Error(`Dashboard request failed (${response.status})`);
+        const message =
+          isRecord(result) && typeof result.message === "string"
+            ? result.message
+            : `Dashboard request failed (${response.status})`;
+        throw new Error(message);
       }
 
-      const result = await response.json();
+      const payloadCandidate = isRecord(result)
+        ? (result.data ?? result.dashboard ?? result.result ?? result)
+        : null;
 
-      const payload =
-        result?.data ?? result?.dashboard ?? result?.result ?? result;
-
-      if (!payload || typeof payload !== "object") {
+      if (!isRecord(payloadCandidate)) {
         throw new Error("Invalid dashboard response.");
       }
 
+      const payload = payloadCandidate;
       const weight = readNumber(
         payload,
         ["bodyWeight", "weight", "latestWeight"],
@@ -195,7 +206,11 @@ export default function HomeScreen() {
           1,
           readNumber(payload, ["totalExercises", "exerciseCount"], 6),
         ),
-        activeDays: Array.isArray(payload.activeDays) ? payload.activeDays : [],
+        activeDays: Array.isArray(payload.activeDays)
+          ? payload.activeDays.filter(
+              (day): day is number => typeof day === "number",
+            )
+          : [],
       });
     } catch (error) {
       setDashboardError(
@@ -209,7 +224,7 @@ export default function HomeScreen() {
   }, [accessToken]);
 
   useEffect(() => {
-    void loadDashboard();
+    void Promise.resolve().then(() => loadDashboard());
   }, [loadDashboard]);
 
   useEffect(() => {
@@ -283,8 +298,8 @@ export default function HomeScreen() {
   const weekDayLabels = ["M", "T", "W", "T", "F", "S", "S"];
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
+    <SafeAreaView style={styles.safeArea} edges={["top"]}>
+      <StatusBar barStyle="light-content" />
 
       <ScrollView
         contentContainerStyle={styles.container}
@@ -319,7 +334,7 @@ export default function HomeScreen() {
         <View style={styles.heroCard}>
           <View style={styles.heroTop}>
             <View style={styles.heroHeadingContainer}>
-              <Text style={styles.heroEyebrow}>TODAY'S FOCUS</Text>
+              <Text style={styles.heroEyebrow}>TODAY&apos;S FOCUS</Text>
               <Text style={styles.heroTitle}>Show up. Get better.</Text>
             </View>
 
@@ -573,8 +588,13 @@ export default function HomeScreen() {
             onPress={() => void loadDashboard()}
             activeOpacity={0.75}
             style={styles.syncButton}
+            disabled={isLoadingDashboard}
           >
-            <Text style={styles.syncButtonText}>↻ SYNC DASHBOARD</Text>
+            {isLoadingDashboard ? (
+              <ActivityIndicator size="small" color={COLORS.primary} />
+            ) : (
+              <Text style={styles.syncButtonText}>↻ SYNC DASHBOARD</Text>
+            )}
           </TouchableOpacity>
         </View>
 

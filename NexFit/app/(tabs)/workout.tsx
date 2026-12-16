@@ -135,8 +135,11 @@ export default function WorkoutsScreen() {
         }
       } catch (error) {
         if (!cancelled) {
-          console.warn("Could not load workout:", error);
-          setSaveMessage("Could not load your saved plan.");
+          setSaveMessage(
+            error instanceof Error
+              ? error.message
+              : "Could not load your saved plan.",
+          );
         }
       } finally {
         if (!cancelled) {
@@ -192,7 +195,6 @@ export default function WorkoutsScreen() {
 
         setSaveMessage("All changes saved.");
       } catch (error) {
-        console.error("Save workout error:", error);
         setSaveMessage(
           error instanceof Error ? error.message : "Could not save changes.",
         );
@@ -446,7 +448,7 @@ export default function WorkoutsScreen() {
             </View>
 
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>01. What's your goal?</Text>
+              <Text style={styles.sectionTitle}>01. What&apos;s your goal?</Text>
               {renderChoices(GOALS, goal, setGoal)}
             </View>
 

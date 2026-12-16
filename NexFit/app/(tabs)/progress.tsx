@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -11,8 +10,9 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS, SPACING, RADIUS, TYPOGRAPHY } from "../../constants/theme";
-import { API_BASE_URL } from "../../services/apiConfig";
+import { getApiBaseUrl } from "../../services/apiConfig";
 import { useAuth } from "../../context/AuthContext";
 
 const measurements = [
@@ -22,13 +22,48 @@ const measurements = [
   { label: "Thighs", placeholder: "e.g. 55" },
 ];
 
-async function parseResponse(response: Response) {
+type MeasurementValues = {
+  Chest?: number | string;
+  chest?: number | string;
+  Waist?: number | string;
+  waist?: number | string;
+  Arms?: number | string;
+  arms?: number | string;
+  Thighs?: number | string;
+  thighs?: number | string;
+};
+
+type ProgressRecord = {
+  currentWeight?: number | string | null;
+  goalWeight?: number | string | null;
+  measurements?: MeasurementValues;
+};
+
+type HistoryItem = {
+  completed?: boolean;
+  completedAt?: string;
+  date?: string;
+  createdAt?: string;
+};
+
+type ProgressApiResponse = {
+  message?: string;
+  error?: string;
+  data?: ProgressRecord | HistoryItem[];
+  progress?: ProgressRecord;
+  history?: HistoryItem[];
+  currentWeight?: number | string | null;
+  goalWeight?: number | string | null;
+  measurements?: MeasurementValues;
+};
+
+async function parseResponse(response: Response): Promise<ProgressApiResponse> {
   const text = await response.text();
-  let data: any = {};
+  let data: ProgressApiResponse = {};
 
   if (text) {
     try {
-      data = JSON.parse(text);
+      data = JSON.parse(text) as ProgressApiResponse;
     } catch {
       throw new Error("Invalid response from server.");
     }
@@ -76,13 +111,18 @@ export default function ProgressScreen() {
     setError("");
 
     try {
+      const apiBaseUrl = getApiBaseUrl();
+
       // LIVE API: GET /body-measurements
-      const response = await fetch(`${API_BASE_URL}/body-measurements`, {
+      const response = await fetch(`${apiBaseUrl}/body-measurements`, {
         headers: headers(),
       });
 
       const result = await parseResponse(response);
-      const record = result.data ?? result.progress ?? result;
+      const record: ProgressRecord =
+        (result.data && !Array.isArray(result.data) ? result.data : undefined) ??
+        result.progress ??
+        result;
 
       const current =
         record.currentWeight != null ? String(record.currentWeight) : "";
@@ -103,27 +143,29 @@ export default function ProgressScreen() {
       });
 
       // LIVE API: GET /workout-history
-      const historyResponse = await fetch(`${API_BASE_URL}/workout-history`, {
+      const historyResponse = await fetch(`${apiBaseUrl}/workout-history`, {
         headers: headers(),
       });
 
       const historyResult = await parseResponse(historyResponse);
-      const history = Array.isArray(historyResult)
+      const history: HistoryItem[] = Array.isArray(historyResult)
         ? historyResult
-        : (historyResult.data ?? historyResult.history ?? []);
+        : Array.isArray(historyResult.data)
+          ? historyResult.data
+          : (historyResult.history ?? []);
 
       const dates = history
-        .filter((item: any) => item.completed !== false)
-        .map((item: any) => {
+        .filter((item) => item.completed !== false)
+        .map((item) => {
           const date = item.completedAt ?? item.date ?? item.createdAt;
           if (!date) return null;
 
           const parsed = new Date(date);
           return Number.isNaN(parsed.getTime()) ? null : parsed.toDateString();
         })
-        .filter(Boolean);
+        .filter((value): value is string => value !== null);
 
-      setActiveDates([...new Set(dates)] as string[]);
+      setActiveDates([...new Set(dates)]);
     } catch (err) {
       setError(
         err instanceof Error
@@ -136,7 +178,7 @@ export default function ProgressScreen() {
   }, [accessToken, headers]);
 
   useEffect(() => {
-    loadProgress();
+    void Promise.resolve().then(() => loadProgress());
   }, [loadProgress]);
 
   async function saveProgress() {
@@ -183,7 +225,7 @@ export default function ProgressScreen() {
 
     try {
       // LIVE API: PUT /body-measurements
-      const response = await fetch(`${API_BASE_URL}/body-measurements`, {
+      const response = await fetch(`${getApiBaseUrl()}/body-measurements`, {
         method: "PUT",
         headers: headers(),
         body: JSON.stringify({
@@ -227,8 +269,8 @@ export default function ProgressScreen() {
   ).length;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
+    <SafeAreaView style={styles.safeArea} edges={["top"]}>
+      <StatusBar barStyle="light-content" />
 
       <ScrollView
         contentContainerStyle={styles.container}

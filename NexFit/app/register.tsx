@@ -21,7 +21,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import API_BASE_URL from "../constants/api";
+import { getApiBaseUrl } from "../services/apiConfig";
 import { useAuth } from "../context/AuthContext";
 
 const LIME = "#C6FF4D";
@@ -70,7 +70,7 @@ export default function RegisterScreen() {
     try {
       setLoading(true);
 
-      const response = await fetch(`${API_BASE_URL}/auth/register`, {
+      const response = await fetch(`${getApiBaseUrl()}/auth/register`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -82,7 +82,12 @@ export default function RegisterScreen() {
         }),
       });
 
-      const result = await response.json();
+      const result = await response.json().catch(() => null);
+
+      if (!result || typeof result !== "object") {
+        setError("Server returned an invalid response. Please try again.");
+        return;
+      }
 
       if (!response.ok || result.success === false) {
         setError(result.message || "Unable to create your account.");
@@ -102,9 +107,11 @@ export default function RegisterScreen() {
       // Some registration APIs create the account without logging the
       // user in. In that case, return to login.
       router.replace("/login");
-    } catch {
+    } catch (err) {
       setError(
-        "Cannot connect to NexFit. Please check your connection and try again.",
+        err instanceof Error && err.message.includes("EXPO_PUBLIC_API_URL")
+          ? err.message
+          : "Cannot connect to NexFit. Please check your connection and try again.",
       );
     } finally {
       setLoading(false);

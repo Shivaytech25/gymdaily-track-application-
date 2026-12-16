@@ -1,5 +1,5 @@
 
-import { API_BASE_URL } from "./apiConfig";
+import { getApiBaseUrl } from "./apiConfig";
 
 export interface WorkoutPreferences {
   goal: string;
@@ -30,7 +30,7 @@ async function request<T>(
   token: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+  const response = await fetch(`${getApiBaseUrl()}${endpoint}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",

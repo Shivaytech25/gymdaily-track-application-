@@ -19,7 +19,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import API_BASE_URL from "../constants/api";
+import { getApiBaseUrl } from "../services/apiConfig";
 import { useAuth } from "../context/AuthContext";
 
 const LIME = "#C6FF4D";
@@ -55,7 +55,7 @@ export default function LoginScreen() {
     try {
       setLoading(true);
 
-      const response = await fetch(`${API_BASE_URL}/auth/login`, {
+      const response = await fetch(`${getApiBaseUrl()}/auth/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -66,7 +66,12 @@ export default function LoginScreen() {
         }),
       });
 
-      const result = await response.json();
+      const result = await response.json().catch(() => null);
+
+      if (!result || typeof result !== "object") {
+        setError("Server returned an invalid response. Please try again.");
+        return;
+      }
 
       if (!response.ok || !result.success) {
         setError(result.message || "Unable to log in. Please try again.");
@@ -82,8 +87,12 @@ export default function LoginScreen() {
 
       signIn(accessToken, user);
       router.replace("/(tabs)");
-    } catch {
-      setError("Cannot connect to NexFit. Check your connection and API URL.");
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message.includes("EXPO_PUBLIC_API_URL")
+          ? err.message
+          : "Cannot connect to NexFit. Check your connection and API URL.",
+      );
     } finally {
       setLoading(false);
     }

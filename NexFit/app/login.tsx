@@ -18,6 +18,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NexFitLogo } from "../components/NexFitLogo";
 import { BRAND, COLORS } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
@@ -31,6 +32,7 @@ const WHITE = COLORS.secondary;
 
 export default function LoginScreen() {
   const { signIn, isAuthenticated, isInitializing } = useAuth();
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (!isInitializing && isAuthenticated) {
@@ -111,7 +113,13 @@ export default function LoginScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingTop: insets.top + 24,
+            paddingBottom: insets.bottom + 32,
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >

@@ -9,7 +9,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NexFitLogo } from "../components/NexFitLogo";
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../constants/theme";
@@ -17,15 +17,20 @@ import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../constants/theme";
 const CONTACT_EMAIL = "support@shivaytechinnovation.com";
 
 export default function DeleteAccountInfoScreen() {
+  const insets = useSafeAreaInsets();
+
   const handleEmailPress = () => {
     const subject = encodeURIComponent("NexFit Account Deletion Request");
     void Linking.openURL(`mailto:${CONTACT_EMAIL}?subject=${subject}`);
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top"]}>
+    <View style={[styles.safeArea, { paddingTop: insets.top }]}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: SPACING.xxxl + insets.bottom },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         <Pressable
@@ -135,7 +140,7 @@ export default function DeleteAccountInfoScreen() {
           </Text>
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 

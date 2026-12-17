@@ -12,9 +12,9 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { COLORS, RADIUS, SPACING } from "../../constants/theme";
+import { COLORS, LAYOUT, RADIUS, SPACING } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import {
   DayActivityItem,
@@ -38,6 +38,8 @@ type TabMode = "activity" | "workouts" | "nutrition" | "monthly";
 
 export default function HistoryScreen() {
   const { accessToken, isAuthenticated, isInitializing } = useAuth();
+  const insets = useSafeAreaInsets();
+  const bottomPadding = LAYOUT.tabBarHeight + insets.bottom + SPACING.md;
 
   const [activeTab, setActiveTab] = useState<TabMode>("activity");
   const [refreshing, setRefreshing] = useState(false);
@@ -267,7 +269,7 @@ export default function HistoryScreen() {
   ];
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top"]}>
+    <View style={[styles.safeArea, { paddingTop: insets.top }]}>
       <StatusBar barStyle="light-content" />
 
       <View style={styles.header}>
@@ -320,7 +322,10 @@ export default function HistoryScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: bottomPadding },
+        ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -973,7 +978,7 @@ export default function HistoryScreen() {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 

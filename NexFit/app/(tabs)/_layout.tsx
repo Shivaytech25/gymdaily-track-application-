@@ -8,12 +8,14 @@ import {
   User,
 } from "lucide-react-native";
 import { ActivityIndicator, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { COLORS } from "../../constants/theme";
+import { COLORS, LAYOUT } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 
 export default function TabLayout() {
   const { isAuthenticated, isInitializing } = useAuth();
+  const insets = useSafeAreaInsets();
 
   if (isInitializing) {
     return (
@@ -44,9 +46,9 @@ export default function TabLayout() {
           backgroundColor: COLORS.surface,
           borderTopColor: COLORS.border,
           borderTopWidth: 1,
-          height: 62,
+          height: LAYOUT.tabBarHeight + insets.bottom,
           paddingTop: 6,
-          paddingBottom: 8,
+          paddingBottom: 8 + insets.bottom,
         },
         tabBarLabelStyle: {
           fontSize: 11,

@@ -54,3 +54,7 @@ export const TYPOGRAPHY = {
   caption: 12,
   button: 15,
 } as const;
+
+export const LAYOUT = {
+  tabBarHeight: 62,
+} as const;

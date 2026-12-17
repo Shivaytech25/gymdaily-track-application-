@@ -11,11 +11,11 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FeatureIcon } from "../../components/FeatureIcon";
 import { NexFitLogo } from "../../components/NexFitLogo";
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../constants/theme";
+import { COLORS, LAYOUT, RADIUS, SPACING, TYPOGRAPHY } from "../../constants/theme";
 import { getWeekdayWorkoutIndex } from "../../constants/workouts";
 import { useAuth } from "../../context/AuthContext";
 import { ApiError } from "../../services/apiHttp";
@@ -116,6 +116,8 @@ function ProgressBar({
 
 export default function HomeScreen() {
   const { user, accessToken, isAuthenticated, isInitializing } = useAuth();
+  const insets = useSafeAreaInsets();
+  const bottomPadding = LAYOUT.tabBarHeight + insets.bottom + SPACING.md;
 
   const [isWorkoutRunning, setIsWorkoutRunning] = useState(false);
   const [workoutSeconds, setWorkoutSeconds] = useState(0);
@@ -605,11 +607,11 @@ export default function HomeScreen() {
   const weekDayLabels = ["M", "T", "W", "T", "F", "S", "S"];
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top"]}>
+    <View style={[styles.safeArea, { paddingTop: insets.top }]}>
       <StatusBar barStyle="light-content" />
 
       <ScrollView
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[styles.container, { paddingBottom: bottomPadding }]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
@@ -1046,7 +1048,7 @@ export default function HomeScreen() {
 
         <Text style={styles.footer}>NEXFIT · BUILD YOUR BEST</Text>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 

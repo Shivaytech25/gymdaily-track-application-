@@ -30,10 +30,11 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FeatureIcon } from "../../components/FeatureIcon";
 import { NexFitLogo } from "../../components/NexFitLogo";
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../constants/theme";
+import { COLORS, LAYOUT, RADIUS, SPACING, TYPOGRAPHY } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import { deleteAccount } from "../../services/authApi";
 import {
@@ -157,6 +158,8 @@ function SettingRow({
 
 export default function ProfileScreen() {
   const { user, accessToken, signOut, updateUser } = useAuth();
+  const insets = useSafeAreaInsets();
+  const bottomPadding = LAYOUT.tabBarHeight + insets.bottom + SPACING.md;
 
   const [notifications, setNotifications] = useState(true);
   const [reminders, setReminders] = useState(true);
@@ -479,11 +482,12 @@ export default function ProfileScreen() {
   };
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-    >
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }]}
+        showsVerticalScrollIndicator={false}
+      >
       <View style={styles.header}>
         <View>
           <Text style={styles.eyebrow}>YOUR ACCOUNT</Text>
@@ -1145,7 +1149,8 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -1156,7 +1161,6 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: SPACING.lg,
-    paddingTop: 58,
   },
   header: {
     flexDirection: "row",

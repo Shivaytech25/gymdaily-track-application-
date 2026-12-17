@@ -22,10 +22,10 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FeatureIcon } from "../../components/FeatureIcon";
-import { COLORS, RADIUS, SPACING } from "../../constants/theme";
+import { COLORS, LAYOUT, RADIUS, SPACING } from "../../constants/theme";
 import {
   Exercise,
   findPlanDayIndex,
@@ -142,6 +142,8 @@ const DURATIONS = [20, 30, 45, 60, 90];
 
 export default function WorkoutsScreen() {
   const { accessToken, isInitializing } = useAuth();
+  const insets = useSafeAreaInsets();
+  const bottomPadding = LAYOUT.tabBarHeight + insets.bottom + SPACING.md;
 
   const [goal, setGoal] = useState<WorkoutGoal>("muscle");
   const [level, setLevel] = useState<FitnessLevel>("beginner");
@@ -916,22 +918,25 @@ export default function WorkoutsScreen() {
 
   if (isLoadingWorkout) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
+      <View style={[styles.container, { paddingTop: insets.top }]}>
         <StatusBar barStyle="light-content" />
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={COLORS.primary} />
           <Text style={styles.mutedText}>Loading your workout...</Text>
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar barStyle="light-content" />
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: bottomPadding },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
@@ -1722,7 +1727,7 @@ export default function WorkoutsScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 

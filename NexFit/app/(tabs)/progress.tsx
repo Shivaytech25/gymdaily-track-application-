@@ -11,10 +11,10 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FeatureIcon } from "../../components/FeatureIcon";
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../constants/theme";
+import { COLORS, LAYOUT, RADIUS, SPACING, TYPOGRAPHY } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import {
   createBodyMeasurement,
@@ -83,6 +83,8 @@ function extractHistoryItems(
 
 export default function ProgressScreen() {
   const { user, accessToken, updateUser } = useAuth();
+  const insets = useSafeAreaInsets();
+  const bottomPadding = LAYOUT.tabBarHeight + insets.bottom + SPACING.md;
 
   const [weight, setWeight] = useState("");
   const [goalWeight, setGoalWeight] = useState("");
@@ -342,11 +344,11 @@ export default function ProgressScreen() {
   ).length;
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top"]}>
+    <View style={[styles.safeArea, { paddingTop: insets.top }]}>
       <StatusBar barStyle="light-content" />
 
       <ScrollView
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[styles.container, { paddingBottom: bottomPadding }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -530,7 +532,7 @@ export default function ProgressScreen() {
 
         <Text style={styles.footer}>NEXFIT · PROGRESS OVER PERFECTION</Text>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 

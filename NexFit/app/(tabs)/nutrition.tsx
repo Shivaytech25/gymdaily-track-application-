@@ -15,10 +15,10 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FeatureIcon } from "../../components/FeatureIcon";
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from "../../constants/theme";
+import { COLORS, LAYOUT, RADIUS, SPACING, TYPOGRAPHY } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import {
   addNutritionMeal,
@@ -110,6 +110,8 @@ function mapNutritionLogToFoods(log: NutritionLog | null): FoodEntry[] {
 export default function NutritionScreen() {
   const { accessToken, isAuthenticated, isInitializing } = useAuth();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const bottomPadding = LAYOUT.tabBarHeight + insets.bottom + SPACING.md;
 
   const [selectedDate, setSelectedDate] = useState<string>(() =>
     getLocalDateString(),
@@ -850,11 +852,11 @@ export default function NutritionScreen() {
     Math.round(mealItems.reduce((s, i) => s + i.fats, 0) * 10) / 10;
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top"]}>
+    <View style={[styles.safeArea, { paddingTop: insets.top }]}>
       <StatusBar barStyle="light-content" />
 
       <ScrollView
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[styles.container, { paddingBottom: bottomPadding }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -1945,7 +1947,7 @@ export default function NutritionScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
